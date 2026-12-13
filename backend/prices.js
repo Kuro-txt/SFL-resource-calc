@@ -248,6 +248,7 @@ function getCollectiblePrices({
   hasPrice = false,
   tradeableOnly = false,
   tradeable = false,
+  strictFloor = true,
   currency = 'flower',
   search = '',
   excludeResources = true
@@ -260,23 +261,50 @@ function getCollectiblePrices({
   const normCurr = String(currency || 'flower').toLowerCase().trim();
   const normSearch = String(search || '').toLowerCase().trim();
 
-  // Price lookup map
-  const priceMap = new Map();
+  // Strict per-collection price lookup maps to prevent cross-collection collisions
+  // (e.g. Wearable "Chef Apron" polluting Collectible "Chef Apron")
+  const typedFloorMap = new Map();
+  const nameFallbackMap = new Map();
+
   if (Array.isArray(nftsList)) {
     nftsList.forEach(n => {
-      const fl = parseFloat(n.floor || n.price);
+      if (!n || typeof n !== 'object') return;
+      if (strictFloor && n.listingCount === 0) return;
+      const rawFl = strictFloor ? n.floor : (n.floor || n.price);
+      const fl = parseFloat(rawFl);
       if (!isNaN(fl) && fl > 0) {
-        if (n.name) priceMap.set(n.name.toLowerCase().trim(), fl);
-        if (n.collection && n.itemId) priceMap.set(`${n.collection}-${n.itemId}`, fl);
+        if (n.collection && n.itemId) {
+          typedFloorMap.set(`${n.collection}-${n.itemId}`, fl);
+        } else if (n.name) {
+          nameFallbackMap.set(n.name.toLowerCase().trim(), fl);
+        }
       }
     });
   }
+
+  // Prefer rawItems (has authoritative floor & listingCount) over nftsList fallback
   if (rawItems && typeof rawItems === 'object') {
     Object.entries(rawItems).forEach(([k, v]) => {
-      const fl = parseFloat(v.floor || v.price || v.latestSale);
-      if (!isNaN(fl) && fl > 0) {
-        priceMap.set(k.toLowerCase().trim(), fl);
-        if (v.collection && v.itemId) priceMap.set(`${v.collection}-${v.itemId}`, fl);
+      if (!v || typeof v !== 'object') return;
+      const hasExplicitFloor = Object.prototype.hasOwnProperty.call(v, 'floor');
+      const rawFl = strictFloor ? (hasExplicitFloor ? v.floor : null) : (v.floor || v.price || v.latestSale);
+      const fl = parseFloat(rawFl);
+      const isActivelyListed = v.listingCount === undefined || v.listingCount === null || Number(v.listingCount) > 0;
+
+      // Key from SFL upstream can be "collectibles-404" or "wearables-189"
+      const keyMatch = k.match(/^(collectibles|wearables)-(\d+)$/i);
+      const col = v.collection || (keyMatch && keyMatch[1].toLowerCase());
+      const itemId = v.itemId || (keyMatch && keyMatch[2]);
+
+      if (!isNaN(fl) && fl > 0 && (!strictFloor || isActivelyListed)) {
+        if (col && itemId) {
+          typedFloorMap.set(`${col}-${itemId}`, fl);
+        } else {
+          nameFallbackMap.set(k.toLowerCase().trim(), fl);
+        }
+      } else if (strictFloor && col && itemId) {
+        // Authoritatively clear any stale fallback entry if rawItems confirms floor is null / listingCount=0
+        typedFloorMap.delete(`${col}-${itemId}`);
       }
     });
   }
@@ -305,7 +333,7 @@ function getCollectiblePrices({
         continue;
       }
 
-      const floor = priceMap.get(`collectibles-${id}`) || priceMap.get(name.toLowerCase().trim()) || null;
+      const floor = typedFloorMap.get(`collectibles-${id}`) ?? (typedFloorMap.size === 0 ? nameFallbackMap.get(name.toLowerCase().trim()) : null) ?? null;
       if (requirePrice && (!floor || floor <= 0)) {
         continue;
       }
@@ -351,7 +379,7 @@ function getCollectiblePrices({
         continue;
       }
 
-      const floor = priceMap.get(`wearables-${id}`) || priceMap.get(name.toLowerCase().trim()) || null;
+      const floor = typedFloorMap.get(`wearables-${id}`) ?? (typedFloorMap.size === 0 ? nameFallbackMap.get(name.toLowerCase().trim()) : null) ?? null;
       if (requirePrice && (!floor || floor <= 0)) {
         continue;
       }
@@ -386,6 +414,18 @@ function getCollectiblePrices({
   return { pricesMap, pricesList };
 }
 
+function getBoostPrices(options = {}) {
+  return getCollectiblePrices({
+    ...options,
+    collection: options.collection || 'all',
+    boostsOnly: true,
+    hasPrice: true,
+    tradeableOnly: true,
+    strictFloor: true,
+    excludeResources: true
+  });
+}
+
 module.exports = {
   CROP_FLOWER_PRICES,
   RESOURCE_FLOWER_FALLBACK_PRICES,
@@ -397,5 +437,6 @@ module.exports = {
   RESOURCE_CATEGORIES,
   getResourcePrices,
   getCollectiblePrices,
+  getBoostPrices,
   getCollectibleImageUrl
 };

@@ -138,10 +138,13 @@ async function fetchMarketplaceActivity(customApiKey = '', force = false) {
           const nftKey = `${collection}-${itemId}`;
           if (!seenNfts.has(nftKey)) {
             seenNfts.add(nftKey);
+            const activeFloor = (!isNaN(floorPrice) && floorPrice > 0 && itemData.listingCount !== 0) ? floorPrice : null;
             nftsList.push({
               name: itemName,
               price: unitPrice,
-              floor: unitPrice,
+              floor: activeFloor,
+              latestSale: (!isNaN(latestSalePrice) && latestSalePrice > 0) ? latestSalePrice : null,
+              listingCount: typeof itemData.listingCount === 'number' ? itemData.listingCount : null,
               boost: getItemBoost(itemName) || 'No Boost',
               collection,
               itemId

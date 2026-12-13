@@ -2,6 +2,22 @@
   "outputDirectory": ".",
   "rewrites": [
     {
+      "source": "/api/boost-prices",
+      "destination": "/api/collectible-prices?mode=boosts"
+    },
+    {
+      "source": "/api/boosts",
+      "destination": "/api/collectible-prices?mode=boosts"
+    },
+    {
+      "source": "/api/boost-items",
+      "destination": "/api/collectible-prices?mode=boosts"
+    },
+    {
+      "source": "/api/tradeable-boosts",
+      "destination": "/api/collectible-prices?mode=boosts"
+    },
+    {
       "source": "/api/nfts",
       "destination": "/api/nft"
     },

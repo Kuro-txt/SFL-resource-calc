@@ -28,6 +28,7 @@ function compileCollectiblePrices({
   collection = 'collectibles',
   boostsOnly = false,
   hasPrice = false,
+  strictFloor = true,
   currency = 'flower',
   search = '',
   excludeResources = true
@@ -36,22 +37,45 @@ function compileCollectiblePrices({
   const normCurr = String(currency || 'flower').toLowerCase().trim();
   const normSearch = String(search || '').toLowerCase().trim();
 
-  const priceMap = new Map();
+  const typedFloorMap = new Map();
+  const nameFallbackMap = new Map();
+
   if (Array.isArray(nftsList)) {
     nftsList.forEach(n => {
-      const fl = parseFloat(n.floor || n.price);
+      if (!n || typeof n !== 'object') return;
+      if (strictFloor && n.listingCount === 0) return;
+      const rawFl = strictFloor ? n.floor : (n.floor || n.price);
+      const fl = parseFloat(rawFl);
       if (!isNaN(fl) && fl > 0) {
-        if (n.name) priceMap.set(n.name.toLowerCase().trim(), fl);
-        if (n.collection && n.itemId) priceMap.set(`${n.collection}-${n.itemId}`, fl);
+        if (n.collection && n.itemId) {
+          typedFloorMap.set(`${n.collection}-${n.itemId}`, fl);
+        } else if (n.name) {
+          nameFallbackMap.set(n.name.toLowerCase().trim(), fl);
+        }
       }
     });
   }
+
   if (rawItems && typeof rawItems === 'object') {
     Object.entries(rawItems).forEach(([k, v]) => {
-      const fl = parseFloat(v.floor || v.price || v.latestSale);
-      if (!isNaN(fl) && fl > 0) {
-        priceMap.set(k.toLowerCase().trim(), fl);
-        if (v.collection && v.itemId) priceMap.set(`${v.collection}-${v.itemId}`, fl);
+      if (!v || typeof v !== 'object') return;
+      const hasExplicitFloor = Object.prototype.hasOwnProperty.call(v, 'floor');
+      const rawFl = strictFloor ? (hasExplicitFloor ? v.floor : null) : (v.floor || v.price || v.latestSale);
+      const fl = parseFloat(rawFl);
+      const isActivelyListed = v.listingCount === undefined || v.listingCount === null || Number(v.listingCount) > 0;
+
+      const keyMatch = k.match(/^(collectibles|wearables)-(\d+)$/i);
+      const col = v.collection || (keyMatch && keyMatch[1].toLowerCase());
+      const itemId = v.itemId || (keyMatch && keyMatch[2]);
+
+      if (!isNaN(fl) && fl > 0 && (!strictFloor || isActivelyListed)) {
+        if (col && itemId) {
+          typedFloorMap.set(`${col}-${itemId}`, fl);
+        } else {
+          nameFallbackMap.set(k.toLowerCase().trim(), fl);
+        }
+      } else if (strictFloor && col && itemId) {
+        typedFloorMap.delete(`${col}-${itemId}`);
       }
     });
   }
@@ -79,7 +103,7 @@ function compileCollectiblePrices({
         continue;
       }
 
-      const floor = priceMap.get(`collectibles-${id}`) || priceMap.get(name.toLowerCase().trim()) || null;
+      const floor = typedFloorMap.get(`collectibles-${id}`) ?? (typedFloorMap.size === 0 ? nameFallbackMap.get(name.toLowerCase().trim()) : null) ?? null;
       if (hasPrice && (!floor || floor <= 0)) {
         continue;
       }
@@ -124,7 +148,7 @@ function compileCollectiblePrices({
         continue;
       }
 
-      const floor = priceMap.get(`wearables-${id}`) || priceMap.get(name.toLowerCase().trim()) || null;
+      const floor = typedFloorMap.get(`wearables-${id}`) ?? (typedFloorMap.size === 0 ? nameFallbackMap.get(name.toLowerCase().trim()) : null) ?? null;
       if (hasPrice && (!floor || floor <= 0)) {
         continue;
       }
@@ -168,11 +192,13 @@ export default async function handler(req, res) {
 
   const customKey = (req.query.apiKey || req.headers['x-api-key'] || process.env.SFL_API_KEY || process.env.COMMUNITY_API_KEY || '').trim();
   const force = req.query.force === 'true';
-  const collection = (req.query.collection || req.query.col || 'collectibles').toLowerCase();
+  const isBoostMode = req.query.mode === 'boosts';
+  const collection = (req.query.collection || req.query.col || (isBoostMode ? 'all' : 'collectibles')).toLowerCase();
   const currency = (req.query.currency || req.query.curr || 'flower').toLowerCase();
   const search = (req.query.search || req.query.q || '').trim();
-  const boostsOnly = req.query.boostsOnly === 'true' || req.query.boosts === 'true' || req.query.boost === 'true';
-  const hasPrice = req.query.hasPrice === 'true' || req.query.listedOnly === 'true' || req.query.listed === 'true' || req.query.tradeable === 'true' || req.query.tradable === 'true' || req.query.tradeableOnly === 'true' || req.query.tradableOnly === 'true';
+  const boostsOnly = isBoostMode || req.query.boostsOnly === 'true' || req.query.boosts === 'true' || req.query.boost === 'true';
+  const hasPrice = isBoostMode || req.query.hasPrice === 'true' || req.query.listedOnly === 'true' || req.query.listed === 'true' || req.query.tradeable === 'true' || req.query.tradable === 'true' || req.query.tradeableOnly === 'true' || req.query.tradableOnly === 'true';
+  const strictFloor = req.query.strictFloor !== 'false';
   const excludeResources = req.query.excludeResources !== 'false' && req.query.resources !== 'true';
   const format = (req.query.format || '').toLowerCase();
   const isFlat = format === 'flat' || format === 'simple' || req.query.flat === 'true';
@@ -184,6 +210,7 @@ export default async function handler(req, res) {
       collection,
       currency,
       format,
+      strictFloor: strictFloor ? 'true' : 'false',
       ...(search ? { search } : {}),
       ...(boostsOnly ? { boostsOnly: 'true' } : {}),
       ...(hasPrice ? { hasPrice: 'true' } : {}),
@@ -203,36 +230,52 @@ export default async function handler(req, res) {
     }
   } catch (_) {}
 
-  // 2. Fallback: query upstream Sunflower Land community API
+  // 2. Fallback: query backend /api/get-data first (has authoritative floor & listingCount)
   let rawItems = {};
   let nftsList = [];
   let flowerPriceUsd = 0.124309;
 
   try {
-    const headers = {
-      'Accept': 'application/json',
-      'User-Agent': 'Mozilla/5.0'
-    };
-    if (customKey) {
-      headers['x-api-key'] = customKey;
-      headers['Authorization'] = `Bearer ${customKey}`;
-    }
-    const sflRes = await fetch('https://api.sunflower-land.com/community/data?type=marketplaceActivity', {
-      headers,
-      signal: AbortSignal.timeout(15000)
+    const dataRes = await fetch('https://sfl-calculator-backend.onrender.com/api/get-data', {
+      signal: AbortSignal.timeout(10000)
     });
-    if (sflRes.ok) {
-      const json = await sflRes.json();
-      const root = json?.data || json || {};
-      if (root.flowerPrice) flowerPriceUsd = parseFloat(root.flowerPrice);
-      const reports = root.reports || {};
-      const dateKeys = Object.keys(reports).sort();
-      const latest = (dateKeys.length && reports[dateKeys[dateKeys.length - 1]]) || {};
-      rawItems = latest.items || {};
+    if (dataRes.ok) {
+      const json = await dataRes.json();
+      if (json?.flowerPrice) flowerPriceUsd = parseFloat(json.flowerPrice);
+      if (json?.items && typeof json.items === 'object') {
+        rawItems = json.items;
+      }
     }
   } catch (_) {}
 
-  // 3. Fallback: query backend's cached NFTs payload if upstream SFL returned no items (e.g. 401 unauthorized)
+  // 3. Fallback: query upstream Sunflower Land community API if needed
+  if (Object.keys(rawItems).length === 0) {
+    try {
+      const headers = {
+        'Accept': 'application/json',
+        'User-Agent': 'Mozilla/5.0'
+      };
+      if (customKey) {
+        headers['x-api-key'] = customKey;
+        headers['Authorization'] = `Bearer ${customKey}`;
+      }
+      const sflRes = await fetch('https://api.sunflower-land.com/community/data?type=marketplaceActivity', {
+        headers,
+        signal: AbortSignal.timeout(15000)
+      });
+      if (sflRes.ok) {
+        const json = await sflRes.json();
+        const root = json?.data || json || {};
+        if (root.flowerPrice) flowerPriceUsd = parseFloat(root.flowerPrice);
+        const reports = root.reports || {};
+        const dateKeys = Object.keys(reports).sort();
+        const latest = (dateKeys.length && reports[dateKeys[dateKeys.length - 1]]) || {};
+        rawItems = latest.items || {};
+      }
+    } catch (_) {}
+  }
+
+  // 4. Last fallback: cached NFTs payload
   if (Object.keys(rawItems).length === 0) {
     try {
       const nftsRes = await fetch('https://sfl-calculator-backend.onrender.com/api/nfts', {
@@ -251,10 +294,10 @@ export default async function handler(req, res) {
     rawItems,
     nftsList,
     flowerPriceUsd,
-    flowerPriceUsd,
     collection,
     boostsOnly,
     hasPrice,
+    strictFloor,
     currency,
     search,
     excludeResources
