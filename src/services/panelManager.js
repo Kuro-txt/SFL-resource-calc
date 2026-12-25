@@ -4,9 +4,10 @@ let pendingMountRaf = null;
 let switchSeq = 0;
 
 const VALID_TABS = ['dashboard', 'pets', 'inventory', 'calc', 'tradehistory', 'npc', 'wishlist', 'market'];
-const ACTIVE_BTN_CLASS = "relative z-10 shrink-0 whitespace-nowrap text-amber-200 dark:text-white px-4 py-2 rounded-xl font-bold text-xs border-2 border-transparent flex items-center gap-1.5 cursor-pointer transition-colors duration-150";
-const INACTIVE_BTN_CLASS = "relative z-10 shrink-0 whitespace-nowrap bg-amber-100/60 text-sfl-woodLight px-4 py-2 rounded-xl font-bold text-xs border-2 border-transparent hover:bg-amber-200/60 transition-colors duration-150 flex items-center gap-1.5 cursor-pointer";
-const ACTIVE_BTN_FALLBACK_CLASS = "shrink-0 whitespace-nowrap bg-sfl-wood text-amber-200 px-4 py-2 rounded-xl font-bold text-xs border-2 border-sfl-dirt shadow-md flex items-center gap-1.5 cursor-pointer transition-colors duration-150";
+const BASE_BTN_CLASS = "relative z-10 min-w-0 rounded-xl font-bold border-2 border-transparent flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1 sm:px-4 py-2 text-[10px] sm:text-xs leading-tight sm:whitespace-nowrap cursor-pointer transition-colors duration-150";
+const ACTIVE_BTN_CLASS = `${BASE_BTN_CLASS} text-amber-200 dark:text-white`;
+const INACTIVE_BTN_CLASS = `${BASE_BTN_CLASS} bg-amber-100/60 text-sfl-woodLight hover:bg-amber-200/60`;
+const ACTIVE_BTN_FALLBACK_CLASS = "min-w-0 rounded-xl font-bold border-2 border-sfl-dirt shadow-md flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1 sm:px-4 py-2 text-[10px] sm:text-xs leading-tight sm:whitespace-nowrap cursor-pointer transition-colors duration-150 bg-sfl-wood text-amber-200";
 let pillInitialized = false;
 let pillResizeRaf = null;
 let resizeBound = false;
@@ -156,9 +157,6 @@ export const PanelManager = {
       if (nextBtn) {
         nextBtn.className = activeBtnCls;
         moveActivePill(nextBtn, immediate);
-        if (typeof nextBtn.scrollIntoView === 'function') {
-          nextBtn.scrollIntoView({ behavior: immediate ? 'auto' : 'smooth', inline: 'nearest', block: 'nearest' });
-        }
       }
     }
 
