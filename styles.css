@@ -8,15 +8,17 @@ body {
 }
 
 .sfl-panel {
-  background-color: #e4d3b5;
+  background-color: rgba(228, 211, 181, 0.86);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   border: 4px solid #5c3920;
-  box-shadow: inset -4px -4px 0px #c7ad83, 0px 8px 0px #1a120a;
+  box-shadow: inset -4px -4px 0px rgba(199, 173, 131, 0.75), 0px 8px 0px #1a120a;
 }
 
 .sfl-input {
-  background-color: #f0e6d2;
+  background-color: rgba(240, 230, 210, 0.86);
   border: 3px solid #7d5432;
-  box-shadow: inset 2px 2px 0px #d3c2a4;
+  box-shadow: inset 2px 2px 0px rgba(211, 194, 164, 0.8);
   color: #2b1e17;
 }
 
@@ -30,7 +32,7 @@ html:not(.dark) .bg-white\/90,
 html:not(.dark) .bg-white\/80,
 html:not(.dark) .bg-white\/70,
 html:not(.dark) .bg-white\/60 {
-  background-color: #efe4ce !important;
+  background-color: rgba(239, 228, 206, 0.76) !important;
 }
 
 html:not(.dark) .bg-sfl-card,
@@ -42,7 +44,7 @@ html:not(.dark) .bg-sfl-card\/60,
 html:not(.dark) .bg-sfl-card\/50,
 html:not(.dark) .bg-sfl-card\/40,
 html:not(.dark) .bg-sfl-card\/30 {
-  background-color: #ebdcc1 !important;
+  background-color: rgba(235, 220, 193, 0.72) !important;
 }
 
 html:not(.dark) .bg-amber-50,
@@ -52,7 +54,7 @@ html:not(.dark) .bg-amber-50\/70,
 html:not(.dark) .bg-amber-50\/60,
 html:not(.dark) .bg-amber-50\/50,
 html:not(.dark) .bg-amber-50\/40 {
-  background-color: #e9d9bd !important;
+  background-color: rgba(233, 217, 189, 0.72) !important;
 }
 
 html:not(.dark) .bg-amber-100,
@@ -167,21 +169,23 @@ input[type=number] {
 }
 
 .dark .sfl-panel {
-  background-color: #101a2a;
+  background-color: rgba(14, 24, 40, 0.72);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   border-color: rgba(56, 189, 248, 0.34);
   box-shadow:
     inset 0 1px 0 rgba(125, 211, 252, 0.16),
-    inset -4px -4px 0px #0a121f,
-    0 0 32px rgba(34, 211, 238, 0.11),
+    inset -4px -4px 0px rgba(8, 15, 28, 0.55),
+    0 0 32px rgba(34, 211, 238, 0.12),
     0 12px 26px rgba(2, 6, 23, 0.55);
   color: #f0f6fc;
 }
 
 .dark .sfl-input {
-  background-color: #090e16;
-  border-color: rgba(56, 189, 248, 0.22);
+  background-color: rgba(9, 15, 26, 0.72);
+  border-color: rgba(56, 189, 248, 0.24);
   color: #f0f6fc;
-  box-shadow: inset 2px 2px 0px #05080d;
+  box-shadow: inset 2px 2px 0px rgba(5, 8, 13, 0.7);
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
@@ -212,17 +216,17 @@ input[type=number] {
 .dark .bg-sfl-card\/50,
 .dark .bg-sfl-card\/40,
 .dark .bg-sfl-card\/30 {
-  background-color: #121a27 !important;
-  border-color: rgba(56, 189, 248, 0.15) !important;
-  box-shadow: inset 0 1px 0 rgba(125, 211, 252, 0.05);
+  background-color: rgba(18, 28, 44, 0.62) !important;
+  border-color: rgba(56, 189, 248, 0.18) !important;
+  box-shadow: inset 0 1px 0 rgba(125, 211, 252, 0.06);
   color: #f0f6fc;
 }
 
 .dark select#tax-select,
 .dark #tax-select {
-  background-color: #0d1218 !important;
+  background-color: rgba(11, 18, 30, 0.78) !important;
   color: #f0f6fc !important;
-  border-color: #2b3848 !important;
+  border-color: rgba(56, 189, 248, 0.24) !important;
 }
 
 .dark .bg-white,
@@ -231,7 +235,7 @@ input[type=number] {
 .dark .bg-white\/80,
 .dark .bg-white\/70,
 .dark .bg-white\/60 {
-  background-color: #171f2a !important;
+  background-color: rgba(20, 31, 48, 0.64) !important;
   color: #f0f6fc !important;
 }
 
@@ -257,7 +261,7 @@ input[type=number] {
 .dark .bg-amber-200\/60,
 .dark .bg-amber-200\/50,
 .dark .bg-amber-200\/40 {
-  background-color: #1d2633 !important;
+  background-color: rgba(24, 36, 56, 0.58) !important;
   color: #e2e8f0 !important;
   border-color: #2d3b4e !important;
 }
