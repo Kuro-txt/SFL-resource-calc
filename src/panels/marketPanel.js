@@ -1034,6 +1034,9 @@ function renderChartCanvas(historyData, itemName, range) {
 }
 
 // ── Mount Panel ───────────────────────────────────────────────────────────
+let renderedMarketDataRef = null;
+let renderedMarketTimestamp = 0;
+
 export async function mountMarketPanel(force = false) {
   const container = document.getElementById('market-section');
   if (!container) return;
@@ -1044,11 +1047,26 @@ export async function mountMarketPanel(force = false) {
   updateRangeButtons();
   updateCategoryButtons();
 
+  const gridEl = document.getElementById('market-items-grid');
+  const isDomWarm = Boolean(
+    !force &&
+    marketData &&
+    renderedMarketDataRef === marketData &&
+    renderedMarketTimestamp === lastMarketFetch &&
+    gridEl &&
+    gridEl.children.length > 0
+  );
+
+  // Fast path: DOM already matches the cached market dataset (skip movers, grid, and Chart.js rebuild)
+  if (isDomWarm && (Date.now() - lastMarketFetch < 10 * 60 * 1000)) {
+    return;
+  }
+
   const prevMarketData = marketData;
-  let renderedFromCache = false;
+  let renderedFromCache = isDomWarm;
 
   // If we already have cached data in memory or from localStorage, render immediately (zero-wait boot)
-  if (marketData) {
+  if (marketData && !isDomWarm) {
     const lastUpdatedEl = document.getElementById('market-last-updated');
     if (lastUpdatedEl && lastMarketFetch) {
       const now = new Date(lastMarketFetch);
@@ -1057,6 +1075,8 @@ export async function mountMarketPanel(force = false) {
     renderMovers();
     renderItemsGrid();
     updateChartForItem(selectedItem, selectedRange);
+    renderedMarketDataRef = marketData;
+    renderedMarketTimestamp = lastMarketFetch;
     renderedFromCache = true;
   }
 
@@ -1077,4 +1097,6 @@ export async function mountMarketPanel(force = false) {
   renderMovers();
   renderItemsGrid();
   updateChartForItem(selectedItem, selectedRange);
+  renderedMarketDataRef = data;
+  renderedMarketTimestamp = lastMarketFetch;
 }

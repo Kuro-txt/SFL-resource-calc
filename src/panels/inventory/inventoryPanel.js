@@ -20,6 +20,7 @@ let lastMarketLoadAt = 0;
 let marketLoadPromise = null;
 const MARKET_LOAD_TTL_MS = 3 * 60 * 1000;
 let isInitialized = false;
+let isViewDirty = true;
 let searchDebounceTimer = null;
 
 /**
@@ -40,18 +41,21 @@ export function initInventoryPanel() {
   // 2. React dynamically when global tax rate is changed in authBar header
   const taxSelectEl = document.getElementById('tax-select');
   taxSelectEl?.addEventListener('change', () => {
-    // If the inventory panel is currently visible, recalculate immediately
+    isViewDirty = true;
     const section = document.getElementById('inventory-section');
     if (section && !section.classList.contains('hidden')) {
       renderActiveView();
+      isViewDirty = false;
     }
   });
 
   // 3. React dynamically when global farm data finishes syncing
   window.addEventListener('farmDataSynced', (e) => {
+    isViewDirty = true;
     const section = document.getElementById('inventory-section');
     if (section && !section.classList.contains('hidden')) {
       renderActiveView();
+      isViewDirty = false;
     }
   });
 }
@@ -64,21 +68,30 @@ export async function mountInventoryPanel() {
   if (!container) return;
 
   // Inject main template shell if not already mounted
-  if (!container.innerHTML.trim() || !document.getElementById('inv-table-mount')) {
+  const tableMount = document.getElementById('inv-table-mount');
+  if (!container.innerHTML.trim() || !tableMount) {
     container.innerHTML = renderInventoryShell();
     bindShellEventListeners();
+    isViewDirty = true;
   }
 
   updateFarmBadgeAndSyncTime();
   updateSubTabPillStyles();
 
-  // Paint immediately from cached/local data so tab switches never show a blank stall
-  renderActiveView();
+  // Paint immediately only if dirty or table is empty
+  if (isViewDirty || !document.getElementById('inv-table-mount')?.children.length) {
+    renderActiveView();
+    isViewDirty = false;
+  }
 
   // Refresh market/NFT data in the background only if missing or stale
   const updated = await loadMarketAndNftData(false);
-  if (updated && !container.classList.contains('hidden')) {
-    renderActiveView();
+  if (updated) {
+    isViewDirty = true;
+    if (!container.classList.contains('hidden')) {
+      renderActiveView();
+      isViewDirty = false;
+    }
   }
 }
 

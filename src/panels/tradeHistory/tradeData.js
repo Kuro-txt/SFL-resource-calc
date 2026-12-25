@@ -8,6 +8,8 @@ export let tradeHistoryData = null;
 export let cloudArchivedCount = 0;
 export let lastTradeFetchTime = 0;
 export let currentSflUsdRate = 0;
+let renderedTradeRef = null;
+let renderedTradeCount = -1;
 
 export async function fetchMarketplaceTrades(force = false) {
   const farmId = localStorage.getItem('sfl_farm_id') || document.getElementById('farm-id')?.value.trim();
@@ -22,11 +24,17 @@ export async function fetchMarketplaceTrades(force = false) {
 
   // Fast path: Reuse in-memory trades if fetched in the last 3 minutes and not forced
   if (!force && tradeHistoryData && (Date.now() - lastTradeFetchTime < 180000)) {
-    populateItemFilterDropdown();
-    renderTradeSummaryMetrics(tradeHistoryData, window.farmData);
-    renderCurrentView();
-    if (statusEl) statusEl.textContent = `✅ Synced & Archived (${cloudArchivedCount || tradeHistoryData.trades?.length || 0} Total)`;
-    return { success: true, count: cloudArchivedCount || tradeHistoryData.trades?.length || 0, fromCache: true };
+    const count = cloudArchivedCount || tradeHistoryData.trades?.length || 0;
+    const isDomWarm = renderedTradeRef === tradeHistoryData && renderedTradeCount === count && mountEl && mountEl.children.length > 0;
+    if (!isDomWarm) {
+      populateItemFilterDropdown();
+      renderTradeSummaryMetrics(tradeHistoryData, window.farmData);
+      renderCurrentView();
+      renderedTradeRef = tradeHistoryData;
+      renderedTradeCount = count;
+    }
+    if (statusEl) statusEl.textContent = `✅ Synced & Archived (${count} Total)`;
+    return { success: true, count, fromCache: true };
   }
 
   if (statusEl) statusEl.textContent = "⏳ Syncing marketplace & TiDB Cloud...";
@@ -128,6 +136,8 @@ export async function fetchMarketplaceTrades(force = false) {
 
     populateItemFilterDropdown();
     renderTradeSummaryMetrics(tradeHistoryData, window.farmData);
+    renderedTradeRef = tradeHistoryData;
+    renderedTradeCount = cloudArchivedCount || tradeHistoryData.trades?.length || 0;
     renderCurrentView();
     if (statusEl) statusEl.textContent = `✅ Synced & Archived (${cloudArchivedCount || tradeHistoryData.trades?.length || 0} Total)`;
     return { success: true, count: cloudArchivedCount || tradeHistoryData.trades?.length || 0 };

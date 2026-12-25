@@ -4,8 +4,38 @@ let pendingMountRaf = null;
 let switchSeq = 0;
 
 const VALID_TABS = ['dashboard', 'pets', 'inventory', 'calc', 'tradehistory', 'npc', 'wishlist', 'market'];
-const ACTIVE_BTN_CLASS = "bg-sfl-wood text-amber-200 px-4 py-2 rounded-xl font-bold text-xs border-2 border-sfl-dirt shadow-md flex items-center gap-1.5 cursor-pointer transition-colors duration-150";
-const INACTIVE_BTN_CLASS = "bg-amber-100/60 text-sfl-woodLight px-4 py-2 rounded-xl font-bold text-xs border-2 border-transparent hover:bg-amber-200/60 transition-colors duration-150 flex items-center gap-1.5 cursor-pointer";
+const ACTIVE_BTN_CLASS = "relative z-10 text-amber-200 dark:text-white px-4 py-2 rounded-xl font-bold text-xs border-2 border-transparent flex items-center gap-1.5 cursor-pointer transition-colors duration-150";
+const INACTIVE_BTN_CLASS = "relative z-10 bg-amber-100/60 text-sfl-woodLight px-4 py-2 rounded-xl font-bold text-xs border-2 border-transparent hover:bg-amber-200/60 transition-colors duration-150 flex items-center gap-1.5 cursor-pointer";
+const ACTIVE_BTN_FALLBACK_CLASS = "bg-sfl-wood text-amber-200 px-4 py-2 rounded-xl font-bold text-xs border-2 border-sfl-dirt shadow-md flex items-center gap-1.5 cursor-pointer transition-colors duration-150";
+let pillInitialized = false;
+let pillResizeRaf = null;
+let resizeBound = false;
+
+function moveActivePill(btnEl, instant = false) {
+  const pill = document.getElementById('nav-active-pill');
+  if (!pill || !btnEl || !btnEl.offsetWidth) return;
+
+  if (instant || !pillInitialized) {
+    pill.classList.add('sfl-pill-instant');
+  }
+  pill.style.width = `${btnEl.offsetWidth}px`;
+  pill.style.height = `${btnEl.offsetHeight}px`;
+  pill.style.transform = `translate3d(${btnEl.offsetLeft}px, ${btnEl.offsetTop}px, 0)`;
+  pill.style.opacity = '1';
+
+  if (instant || !pillInitialized) {
+    pillInitialized = true;
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => pill.classList.remove('sfl-pill-instant'));
+    } else {
+      pill.classList.remove('sfl-pill-instant');
+    }
+  }
+}
+
+function getActiveBtnClass() {
+  return document.getElementById('nav-active-pill') ? ACTIVE_BTN_CLASS : ACTIVE_BTN_FALLBACK_CLASS;
+}
 
 function getSectionEl(id) {
   let sectionId = `${id}-section`;
@@ -84,6 +114,7 @@ export const PanelManager = {
       panels[prevId].onUnmount();
     }
 
+    const activeBtnCls = getActiveBtnClass();
     if (!prevId) {
       // Initial switch: sync all tab buttons/sections once
       VALID_TABS.forEach(id => {
@@ -94,7 +125,10 @@ export const PanelManager = {
             sectionEl.classList.remove('hidden');
             sectionEl.classList.add('sfl-panel-enter');
           }
-          if (btnEl) btnEl.className = ACTIVE_BTN_CLASS;
+          if (btnEl) {
+            btnEl.className = activeBtnCls;
+            moveActivePill(btnEl, true);
+          }
         } else {
           if (sectionEl) {
             sectionEl.classList.add('hidden');
@@ -119,7 +153,10 @@ export const PanelManager = {
         nextSection.classList.remove('hidden');
         nextSection.classList.add('sfl-panel-enter');
       }
-      if (nextBtn) nextBtn.className = ACTIVE_BTN_CLASS;
+      if (nextBtn) {
+        nextBtn.className = activeBtnCls;
+        moveActivePill(nextBtn, immediate);
+      }
     }
 
     activePanelId = targetId;
@@ -183,6 +220,23 @@ export const PanelManager = {
         this.switch(tabFromHash, false);
       }
     });
+
+    if (!resizeBound) {
+      resizeBound = true;
+      const syncPill = () => {
+        if (pillResizeRaf !== null) return;
+        const schedule = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (cb) => cb();
+        pillResizeRaf = schedule(() => {
+          pillResizeRaf = null;
+          if (activePanelId) moveActivePill(getBtnEl(activePanelId), true);
+        });
+      };
+      window.addEventListener('resize', syncPill);
+      const tabBar = document.getElementById('nav-tabs-bar');
+      if (tabBar && typeof ResizeObserver === 'function') {
+        new ResizeObserver(syncPill).observe(tabBar);
+      }
+    }
 
     // 1. Initial Priority: URL Hash (e.g. /#trades, /#crops)
     const urlTab = this.getTabFromUrlHash();

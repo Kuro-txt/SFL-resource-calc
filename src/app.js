@@ -76,12 +76,46 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
+  let lastNpcSig = null;
+  let lastWishlistSig = null;
+
   PanelManager.register('npc', {
-    onMount: () => renderNpcCards()
+    onMount: () => {
+      const grid = document.getElementById('npc-cards-grid');
+      const liveRef = window.farmNpcData || window.farmData?.npcs || window.farmData?.farm?.npcs || null;
+      const raw = localStorage.getItem('sfl_farm_npcs') || '';
+      const hasDom = Boolean(grid && grid.children.length > 0);
+      if (hasDom && lastNpcSig && lastNpcSig.liveRef === liveRef && lastNpcSig.raw === raw) {
+        return;
+      }
+      renderNpcCards();
+      lastNpcSig = { liveRef, raw };
+    }
   });
 
   PanelManager.register('wishlist', {
-    onMount: () => renderWishlist()
+    onMount: () => {
+      const tbody = document.getElementById('wishlist-body');
+      const pricesRef = window.allPrices || null;
+      const farmRef = window.farmData || null;
+      const raw = localStorage.getItem('sfl_wishlist') || '';
+      const invRaw = localStorage.getItem('sfl_farm_inventory') || '';
+      const taxVal = document.getElementById('tax-select')?.value || '';
+      const hasDom = Boolean(tbody && tbody.children.length > 0);
+      if (
+        hasDom &&
+        lastWishlistSig &&
+        lastWishlistSig.pricesRef === pricesRef &&
+        lastWishlistSig.farmRef === farmRef &&
+        lastWishlistSig.raw === raw &&
+        lastWishlistSig.invRaw === invRaw &&
+        lastWishlistSig.taxVal === taxVal
+      ) {
+        return;
+      }
+      renderWishlist();
+      lastWishlistSig = { pricesRef, farmRef, raw, invRaw, taxVal };
+    }
   });
 
   PanelManager.register('market', {
