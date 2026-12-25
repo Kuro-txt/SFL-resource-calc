@@ -102,7 +102,7 @@ export function renderAuthBar() {
 
               <!-- Dropdown Menu Popover -->
               <div id="gem-packs-dropdown"
-                class="hidden absolute left-0 sm:left-auto sm:right-0 top-full mt-2 z-50 w-80 sm:w-96 bg-white dark:bg-slate-900 border-2 border-amber-400/90 dark:border-slate-700 rounded-2xl shadow-2xl p-3 text-xs space-y-2.5 max-h-[80vh] overflow-y-auto">
+                class="hidden fixed inset-x-3 top-1/2 -translate-y-1/2 sm:translate-y-0 sm:absolute sm:inset-x-auto sm:left-auto sm:right-0 sm:top-full sm:mt-2 z-50 w-auto sm:w-96 bg-white dark:bg-slate-900 border-2 border-amber-400/90 dark:border-slate-700 rounded-2xl shadow-2xl p-3 text-xs space-y-2.5 max-h-[82vh] overflow-y-auto">
                 
                 <div class="flex items-center justify-between pb-2 border-b border-amber-200 dark:border-slate-800">
                   <div>

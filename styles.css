@@ -692,4 +692,44 @@ html:not(.dark) #wishlist-search-menu {
   }
 }
 
+/* ========================================================
+   MOBILE SCREEN OPTIMIZATIONS (<640px)
+======================================================== */
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 639px) {
+  html, body {
+    overflow-x: hidden;
+  }
+
+  /* Avoid heavy full-panel blur on budget mobile GPUs while keeping subtle translucency */
+  .sfl-panel {
+    background-color: rgba(250, 241, 226, 0.90);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .dark .sfl-panel {
+    background-color: rgba(14, 24, 40, 0.86);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  /* Prevent automatic viewport zoom-in on iOS Safari input focus */
+  input, select, textarea {
+    font-size: 16px !important;
+  }
+
+  /* Ensure swipeable tab bar handles momentum touch scrolling cleanly */
+  #nav-tabs-bar {
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
 

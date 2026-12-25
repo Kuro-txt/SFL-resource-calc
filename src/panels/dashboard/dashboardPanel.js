@@ -185,30 +185,30 @@ function renderTimeRangeControls() {
   container.innerHTML = `
     <!-- Range Selector Tabs (Day, Week, Month) -->
     <div class="inline-flex items-center bg-amber-100/90 dark:bg-slate-800/90 p-1 rounded-xl border border-amber-300/80 dark:border-slate-700 shadow-2xs">
-      <button id="dash-range-btn-day" class="px-2.5 py-1 rounded-lg text-xs transition cursor-pointer ${btnClass('day')}">
+      <button id="dash-range-btn-day" class="px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg text-xs whitespace-nowrap transition cursor-pointer ${btnClass('day')}">
         📅 Day
       </button>
-      <button id="dash-range-btn-week" class="px-2.5 py-1 rounded-lg text-xs transition cursor-pointer ${btnClass('week')}">
+      <button id="dash-range-btn-week" class="px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg text-xs whitespace-nowrap transition cursor-pointer ${btnClass('week')}">
         🗓️ Week
       </button>
-      <button id="dash-range-btn-month" class="px-2.5 py-1 rounded-lg text-xs transition cursor-pointer ${btnClass('month')}">
+      <button id="dash-range-btn-month" class="px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg text-xs whitespace-nowrap transition cursor-pointer ${btnClass('month')}">
         📆 Month
       </button>
     </div>
 
     <!-- Date Range Navigator Pager (Previous / Next Arrows & Date Label) -->
-    <div class="inline-flex items-center gap-1 sm:gap-1.5 bg-amber-100/90 dark:bg-slate-800/90 p-1 rounded-xl border border-amber-300/80 dark:border-slate-700 shadow-2xs">
+    <div class="inline-flex items-center gap-1 sm:gap-1.5 bg-amber-100/90 dark:bg-slate-800/90 p-1 rounded-xl border border-amber-300/80 dark:border-slate-700 shadow-2xs max-w-full">
       <button id="dash-page-prev"
-        class="h-8 px-2.5 sm:px-3 flex items-center justify-center gap-1 rounded-lg bg-amber-200/80 hover:bg-amber-300/90 dark:bg-slate-700 dark:hover:bg-slate-600 text-amber-950 dark:text-amber-200 border border-amber-300/90 dark:border-slate-600 transition font-bold text-xs cursor-pointer shadow-2xs active:scale-95"
+        class="h-8 px-2.5 sm:px-3 flex items-center justify-center gap-1 rounded-lg bg-amber-200/80 hover:bg-amber-300/90 dark:bg-slate-700 dark:hover:bg-slate-600 text-amber-950 dark:text-amber-200 border border-amber-300/90 dark:border-slate-600 transition font-bold text-xs cursor-pointer shadow-2xs active:scale-95 shrink-0"
         title="Previous ${activeTimeRange}">
         <span class="text-sm">◀</span>
         <span class="hidden sm:inline font-semibold">Prev</span>
       </button>
-      <span id="dash-date-label" class="text-xs sm:text-sm font-bold text-sfl-dirt dark:text-amber-100 px-2 sm:px-3 min-w-[130px] sm:min-w-[170px] text-center truncate select-none">
+      <span id="dash-date-label" class="text-xs sm:text-sm font-bold text-sfl-dirt dark:text-amber-100 px-1.5 sm:px-3 min-w-[100px] sm:min-w-[170px] text-center truncate select-none">
         ${bounds.label}
       </span>
       <button id="dash-page-next"
-        class="h-8 px-2.5 sm:px-3 flex items-center justify-center gap-1 rounded-lg bg-amber-200/80 hover:bg-amber-300/90 dark:bg-slate-700 dark:hover:bg-slate-600 text-amber-950 dark:text-amber-200 border border-amber-300/90 dark:border-slate-600 transition font-bold text-xs cursor-pointer shadow-2xs active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-amber-200/80 disabled:active:scale-100"
+        class="h-8 px-2.5 sm:px-3 flex items-center justify-center gap-1 rounded-lg bg-amber-200/80 hover:bg-amber-300/90 dark:bg-slate-700 dark:hover:bg-slate-600 text-amber-950 dark:text-amber-200 border border-amber-300/90 dark:border-slate-600 transition font-bold text-xs cursor-pointer shadow-2xs active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-amber-200/80 disabled:active:scale-100 shrink-0"
         ${activeTimeOffset === 0 ? 'disabled' : ''}
         title="Next ${activeTimeRange}">
         <span class="hidden sm:inline font-semibold">Next</span>
