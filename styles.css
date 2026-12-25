@@ -1,22 +1,114 @@
 /* --- SFL CALCULATOR THEME & CUSTOM STYLES --- */
 
 body {
-  background-color: #2e531c;
-  background-image: radial-gradient(#3a6923 15%, transparent 16%), radial-gradient(#3a6923 15%, transparent 16%);
+  background-color: #2f4628;
+  background-image: radial-gradient(#385330 15%, transparent 16%), radial-gradient(#385330 15%, transparent 16%);
   background-size: 30px 30px;
   background-position: 0 0, 15px 15px;
 }
 
 .sfl-panel {
-  background-color: #fceade;
-  border: 4px solid #5c3317;
-  box-shadow: inset -4px -4px 0px #d4a373, 0px 8px 0px #1a0f07;
+  background-color: #e4d3b5;
+  border: 4px solid #5c3920;
+  box-shadow: inset -4px -4px 0px #c7ad83, 0px 8px 0px #1a120a;
 }
 
 .sfl-input {
-  background-color: #ffffff;
-  border: 3px solid #8a5832;
-  box-shadow: inset 2px 2px 0px #d9d9d9;
+  background-color: #f0e6d2;
+  border: 3px solid #7d5432;
+  box-shadow: inset 2px 2px 0px #d3c2a4;
+  color: #2b1e17;
+}
+
+/* ========================================================
+   SOFT WARM PARCHMENT LIGHT MODE (REDUCES EYE STRAIN)
+======================================================== */
+
+html:not(.dark) .bg-white,
+html:not(.dark) .bg-white\/95,
+html:not(.dark) .bg-white\/90,
+html:not(.dark) .bg-white\/80,
+html:not(.dark) .bg-white\/70,
+html:not(.dark) .bg-white\/60 {
+  background-color: #efe4ce !important;
+}
+
+html:not(.dark) .bg-sfl-card,
+html:not(.dark) .bg-sfl-card\/95,
+html:not(.dark) .bg-sfl-card\/90,
+html:not(.dark) .bg-sfl-card\/80,
+html:not(.dark) .bg-sfl-card\/70,
+html:not(.dark) .bg-sfl-card\/60,
+html:not(.dark) .bg-sfl-card\/50,
+html:not(.dark) .bg-sfl-card\/40,
+html:not(.dark) .bg-sfl-card\/30 {
+  background-color: #ebdcc1 !important;
+}
+
+html:not(.dark) .bg-amber-50,
+html:not(.dark) .bg-amber-50\/90,
+html:not(.dark) .bg-amber-50\/80,
+html:not(.dark) .bg-amber-50\/70,
+html:not(.dark) .bg-amber-50\/60,
+html:not(.dark) .bg-amber-50\/50,
+html:not(.dark) .bg-amber-50\/40 {
+  background-color: #e9d9bd !important;
+}
+
+html:not(.dark) .bg-amber-100,
+html:not(.dark) .bg-amber-100\/90,
+html:not(.dark) .bg-amber-100\/80,
+html:not(.dark) .bg-amber-100\/70,
+html:not(.dark) .bg-amber-100\/60,
+html:not(.dark) .bg-amber-100\/50 {
+  background-color: #dfcba8 !important;
+}
+
+html:not(.dark) .bg-amber-200,
+html:not(.dark) .bg-amber-200\/90,
+html:not(.dark) .bg-amber-200\/80,
+html:not(.dark) .bg-amber-200\/60,
+html:not(.dark) .bg-amber-200\/50,
+html:not(.dark) .bg-amber-200\/40 {
+  background-color: #d4bc94 !important;
+}
+
+/* Soften bright tinted KPI & badge backgrounds in Light Mode */
+html:not(.dark) .bg-emerald-50,
+html:not(.dark) .bg-green-50 {
+  background-color: #d7e5d2 !important;
+}
+
+html:not(.dark) .bg-orange-50 {
+  background-color: #ebd5c0 !important;
+}
+
+html:not(.dark) .bg-blue-50 {
+  background-color: #d4dfe8 !important;
+}
+
+html:not(.dark) .bg-red-50 {
+  background-color: #e8d2cd !important;
+}
+
+html:not(.dark) .bg-purple-50 {
+  background-color: #dfd6e6 !important;
+}
+
+html:not(.dark) .bg-slate-50,
+html:not(.dark) .bg-gray-50 {
+  background-color: #e4dac8 !important;
+}
+
+/* Subtle hover feedback on warm parchment rows */
+html:not(.dark) tbody tr:hover {
+  background-color: rgba(166, 128, 82, 0.14) !important;
+}
+
+/* Active tab pill text contrast on warm wood */
+html:not(.dark) #nav-tabs-bar .sfl-nav-pill {
+  background-color: #5d3a1f;
+  border-color: #2b1e17;
 }
 
 .sfl-btn {
