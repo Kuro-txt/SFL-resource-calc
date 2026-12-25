@@ -1,8 +1,12 @@
 import { FLOWER_IMG_SMALL_HTML } from '../../config/constants.js';
 import { getItemNameById } from '../../data/knownIds.js';
-import { getTradeAmounts, isUserSeller, getTradeCounterparty, tradeHistoryData, currentSflUsdRate } from './tradeData.js';
+import { getTradeAmounts, getCurrentGlobalTaxRate, isUserSeller, getTradeCounterparty, tradeHistoryData, currentSflUsdRate } from './tradeData.js';
 import { currentFilter, selectedItemFilter, calculateItemTradeMetrics, filterResources, filterNfts, isTradeResource } from './tradeFilters.js';
 import { searchQuery } from './index.js';
+
+const TRADES_PAGE_SIZE = 100;
+let tradesVisibleLimit = TRADES_PAGE_SIZE;
+let lastTradesFilterSig = '';
 
 export function getTradeItemName(t) {
   const isEconomy = t.collection === 'economies' || Boolean(t.economy);
@@ -56,9 +60,19 @@ export function renderTradesTableView(mountEl, farmId) {
     return;
   }
 
+  const filterSig = `${farmId}|${currentFilter}|${filterResources}|${filterNfts}|${selectedItemFilter}|${searchQuery}`;
+  if (filterSig !== lastTradesFilterSig) {
+    tradesVisibleLimit = TRADES_PAGE_SIZE;
+    lastTradesFilterSig = filterSig;
+  }
+
+  const visibleTrades = filtered.slice(0, tradesVisibleLimit);
+  const remainingCount = Math.max(0, filtered.length - visibleTrades.length);
+  const globalTaxRate = getCurrentGlobalTaxRate();
+
   let rowsHtml = '';
-  filtered.forEach(t => {
-    const amounts = getTradeAmounts(t, farmId);
+  visibleTrades.forEach(t => {
+    const amounts = getTradeAmounts(t, farmId, globalTaxRate);
     const isSeller = amounts.isSeller;
     const itemName = getTradeItemName(t);
     const qty = parseFloat(t.quantity || 1);
@@ -125,7 +139,31 @@ export function renderTradesTableView(mountEl, farmId) {
         ${rowsHtml}
       </tbody>
     </table>
+    ${remainingCount > 0 ? `
+      <div class="flex flex-wrap items-center justify-center gap-2 py-3 px-4 border-t border-sfl-cardBorder/40 bg-sfl-card/40 dark:bg-amber-950/20">
+        <span class="text-[11px] font-semibold text-sfl-woodLight dark:text-amber-300/70">
+          Showing ${visibleTrades.length.toLocaleString()} of ${filtered.length.toLocaleString()} trades
+        </span>
+        <button id="trades-show-more-btn" type="button" class="px-3 py-1 rounded-lg text-[11px] font-bold bg-sfl-wood hover:bg-sfl-dirt text-amber-100 cursor-pointer transition">
+          Show ${Math.min(TRADES_PAGE_SIZE, remainingCount)} more
+        </button>
+        <button id="trades-show-all-btn" type="button" class="px-3 py-1 rounded-lg text-[11px] font-bold bg-amber-100/80 dark:bg-amber-900/50 hover:bg-amber-200/80 text-sfl-wood dark:text-amber-200 border border-sfl-cardBorder cursor-pointer transition">
+          Show all (${filtered.length.toLocaleString()})
+        </button>
+      </div>
+    ` : ''}
   `;
+
+  if (remainingCount > 0) {
+    mountEl.querySelector('#trades-show-more-btn')?.addEventListener('click', () => {
+      tradesVisibleLimit += TRADES_PAGE_SIZE;
+      renderTradesTableView(mountEl, farmId);
+    });
+    mountEl.querySelector('#trades-show-all-btn')?.addEventListener('click', () => {
+      tradesVisibleLimit = filtered.length;
+      renderTradesTableView(mountEl, farmId);
+    });
+  }
 }
 
 export function renderSelectedDayTradesTable(displayTitle, dayData, farmId) {
@@ -143,8 +181,9 @@ export function renderSelectedDayTradesTable(displayTitle, dayData, farmId) {
   }
 
   let rowsHtml = '';
+  const globalTaxRate = getCurrentGlobalTaxRate();
   dayData.trades.forEach(t => {
-    const amounts = getTradeAmounts(t, farmId);
+    const amounts = getTradeAmounts(t, farmId, globalTaxRate);
     const isSeller = amounts.isSeller;
     const itemName = getTradeItemName(t);
     const qty = parseFloat(t.quantity || 1);

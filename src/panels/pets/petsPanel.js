@@ -71,6 +71,9 @@ const SAMPLE_PREVIEW_FARM = {
   }
 };
 
+let lastIngestedFarmRef = null;
+let lastRenderedPetsSig = null;
+
 export function initPetsPanel() {
   if (isInitialized) return;
   isInitialized = true;
@@ -78,15 +81,26 @@ export function initPetsPanel() {
 
   window.addEventListener('farmDataSynced', (e) => {
     if (!isPetTrackerOptedIn()) return;
-    ingestLivePetFeedData(e.detail?.farmData || window.farmData);
-    renderPetsCards();
-    renderEnergyLedger();
+    lastIngestedFarmRef = null;
+    lastRenderedPetsSig = null;
+    const section = document.getElementById('pets-section');
+    if (section && !section.classList.contains('hidden')) {
+      const fd = e.detail?.farmData || window.farmData;
+      ingestLivePetFeedData(fd);
+      lastIngestedFarmRef = fd;
+      renderPetsCards();
+      renderEnergyLedger();
+    }
   });
 
   window.addEventListener('pricesLoaded', () => {
     if (!isPetTrackerOptedIn()) return;
-    renderPetsCards();
-    renderEnergyLedger();
+    lastRenderedPetsSig = null;
+    const section = document.getElementById('pets-section');
+    if (section && !section.classList.contains('hidden')) {
+      renderPetsCards();
+      renderEnergyLedger();
+    }
   });
 }
 
@@ -136,15 +150,43 @@ export function mountPetsPanel() {
   if (window.farmData && effectiveFarmId !== 'preview') {
     window.farmData.farmId = effectiveFarmId;
     window.currentFarmId = effectiveFarmId;
-    ingestLivePetFeedData(window.farmData);
+    if (window.farmData !== lastIngestedFarmRef) {
+      ingestLivePetFeedData(window.farmData);
+      lastIngestedFarmRef = window.farmData;
+    }
   }
 
-  renderPetsCards();
-  renderEnergyLedger();
+  const cardsContainer = document.getElementById('pets-cards-container');
+  const hasDom = Boolean(cardsContainer && cardsContainer.children.length > 0);
+  const isWalrus = isWalrusOnesieActive(window.farmData);
+  const needsRender = (
+    !hasDom ||
+    !lastRenderedPetsSig ||
+    lastRenderedPetsSig.farmRef !== window.farmData ||
+    lastRenderedPetsSig.farmId !== effectiveFarmId ||
+    lastRenderedPetsSig.activeFilter !== activeFilter ||
+    lastRenderedPetsSig.searchQuery !== searchQuery ||
+    lastRenderedPetsSig.activePeriod !== activePeriod ||
+    lastRenderedPetsSig.isWalrus !== isWalrus
+  );
+
+  if (needsRender) {
+    renderPetsCards();
+    renderEnergyLedger();
+    lastRenderedPetsSig = {
+      farmRef: window.farmData,
+      farmId: effectiveFarmId,
+      activeFilter,
+      searchQuery,
+      activePeriod,
+      isWalrus
+    };
+  }
 
   if (effectiveFarmId && effectiveFarmId !== 'preview' && !isCloudPetLedgerFresh(effectiveFarmId)) {
     fetchCloudPetLedger(effectiveFarmId).then(events => {
       if (events && events.length && !container.classList.contains('hidden')) {
+        lastRenderedPetsSig = null;
         renderEnergyLedger();
       }
     });
@@ -278,6 +320,8 @@ function bindPetsEventListeners() {
 
           // Ingest live feed data into local ledger
           ingestLivePetFeedData(freshFarm);
+          lastIngestedFarmRef = freshFarm;
+          lastRenderedPetsSig = null;
         }
 
         // Fetch latest cloud pet feed events from TiDB Cloud

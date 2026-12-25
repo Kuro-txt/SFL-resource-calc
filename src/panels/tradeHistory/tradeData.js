@@ -40,9 +40,10 @@ export async function fetchMarketplaceTrades(force = false) {
   if (statusEl) statusEl.textContent = "⏳ Syncing marketplace & TiDB Cloud...";
 
   try {
-    const [data, exchange] = await Promise.all([
+    const [data, exchange, cloudRes] = await Promise.all([
       ApiService.getMarketplaceProfile(farmId, apiKey, { force }),
-      ApiService.getExchangeRates({ force }).catch(() => null)
+      ApiService.getExchangeRates({ force }).catch(() => null),
+      ApiService.getCloudTrades(farmId, { force }).catch(() => null)
     ]);
 
     if (exchange?.sfl?.usd) {
@@ -52,9 +53,10 @@ export async function fetchMarketplaceTrades(force = false) {
     tradeHistoryData = data;
     lastTradeFetchTime = Date.now();
 
-    // Format trades for TiDB Cloud archiving
+    // Format trades for TiDB Cloud archiving (hoist global tax rate once outside loop)
     const rawTrades = data.trades || [];
     const myFarmIdStr = String(farmId).trim();
+    const globalTaxRate = getCurrentGlobalTaxRate();
     const formattedForCloud = rawTrades.map(t => {
       const isSeller = isUserSeller(t, myFarmIdStr);
       const collection = String(t.collection || 'collectibles').toLowerCase().includes('wearable') ? 'wearables' : (String(t.collection || '').toLowerCase().includes('bud') ? 'buds' : 'collectibles');
@@ -65,7 +67,7 @@ export async function fetchMarketplaceTrades(force = false) {
       const otherParty = (initId === myFarmIdStr) ? t.fulfilledBy : t.initiatedBy;
       const otherUser = otherParty?.username || (otherParty?.id ? `Farm #${otherParty.id}` : '');
       const otherId = otherParty?.id || null;
-      const amounts = getTradeAmounts(t, myFarmIdStr);
+      const amounts = getTradeAmounts(t, myFarmIdStr, globalTaxRate);
 
       const tradeSflAmount = isSeller ? amounts.netSfl : amounts.grossSfl;
       const usdValue = currentSflUsdRate > 0 ? Math.round((tradeSflAmount * currentSflUsdRate) * 10000) / 10000 : null;
@@ -90,48 +92,31 @@ export async function fetchMarketplaceTrades(force = false) {
       };
     });
 
-    // 1. Sync live batch to TiDB Cloud with exchange rate
-    try {
-      const syncRes = await ApiService.syncTradesToCloud(farmId, formattedForCloud, exchange);
-      if (syncRes?.totalArchivedTrades) {
-        cloudArchivedCount = syncRes.totalArchivedTrades;
-      }
-    } catch (err) {
-      console.warn("TiDB Cloud batch sync note:", err.message);
-    }
+    // Merge cloud historical trades fetched in parallel with live trades
+    if (cloudRes?.trades && Array.isArray(cloudRes.trades) && cloudRes.trades.length > 0) {
+      const tradesMap = new Map();
+      cloudRes.trades.forEach(t => {
+        if (!t.itemName || t.itemName.startsWith('Item #')) {
+          t.itemName = getItemNameById(t.itemId || t.itemName, t.collection);
+        }
+        if (t.sfl_usd && !t.sflUsd) t.sflUsd = parseFloat(t.sfl_usd);
+        if (t.usd_value && !t.usdValue) t.usdValue = parseFloat(t.usd_value);
+        tradesMap.set(t.id, t);
+      });
+      formattedForCloud.forEach(t => {
+        if (!t.itemName || t.itemName.startsWith('Item #')) {
+          t.itemName = getItemNameById(t.itemId || t.itemName, t.collection);
+        }
+        const existing = tradesMap.get(t.id);
+        if (existing?.sflUsd) {
+          t.sflUsd = existing.sflUsd;
+          t.usdValue = existing.usdValue;
+        }
+        tradesMap.set(t.id, t);
+      });
 
-    // 2. Fetch accumulated lifetime trades from TiDB Cloud
-    try {
-      const cloudRes = await ApiService.getCloudTrades(farmId, { force });
-      if (cloudRes?.trades && Array.isArray(cloudRes.trades) && cloudRes.trades.length > 0) {
-        // Merge cloud historical trades with live trades
-        const tradesMap = new Map();
-        cloudRes.trades.forEach(t => {
-          if (!t.itemName || t.itemName.startsWith('Item #')) {
-            t.itemName = getItemNameById(t.itemId || t.itemName, t.collection);
-          }
-          if (t.sfl_usd && !t.sflUsd) t.sflUsd = parseFloat(t.sfl_usd);
-          if (t.usd_value && !t.usdValue) t.usdValue = parseFloat(t.usd_value);
-          tradesMap.set(t.id, t);
-        });
-        formattedForCloud.forEach(t => {
-          if (!t.itemName || t.itemName.startsWith('Item #')) {
-            t.itemName = getItemNameById(t.itemId || t.itemName, t.collection);
-          }
-          // If live trade didn't have historical sflUsd but cloud trade does, preserve cloud's historical rate
-          const existing = tradesMap.get(t.id);
-          if (existing?.sflUsd) {
-            t.sflUsd = existing.sflUsd;
-            t.usdValue = existing.usdValue;
-          }
-          tradesMap.set(t.id, t);
-        });
-
-        tradeHistoryData.trades = Array.from(tradesMap.values()).sort((a, b) => (b.fulfilledAt || 0) - (a.fulfilledAt || 0));
-        cloudArchivedCount = tradeHistoryData.trades.length;
-      }
-    } catch (err) {
-      console.warn("TiDB Cloud fetch note:", err.message);
+      tradeHistoryData.trades = Array.from(tradesMap.values()).sort((a, b) => (b.fulfilledAt || 0) - (a.fulfilledAt || 0));
+      cloudArchivedCount = tradeHistoryData.trades.length;
     }
 
     populateItemFilterDropdown();
@@ -140,6 +125,22 @@ export async function fetchMarketplaceTrades(force = false) {
     renderedTradeCount = cloudArchivedCount || tradeHistoryData.trades?.length || 0;
     renderCurrentView();
     if (statusEl) statusEl.textContent = `✅ Synced & Archived (${cloudArchivedCount || tradeHistoryData.trades?.length || 0} Total)`;
+
+    // Archive live batch to TiDB Cloud in the background without blocking first paint
+    if (formattedForCloud.length > 0) {
+      ApiService.syncTradesToCloud(farmId, formattedForCloud, exchange)
+        .then((syncRes) => {
+          if (syncRes?.totalArchivedTrades && syncRes.totalArchivedTrades > cloudArchivedCount) {
+            cloudArchivedCount = syncRes.totalArchivedTrades;
+            renderedTradeCount = cloudArchivedCount;
+            if (statusEl) statusEl.textContent = `✅ Synced & Archived (${cloudArchivedCount} Total)`;
+          }
+        })
+        .catch((err) => {
+          console.warn("TiDB Cloud batch sync note:", err.message);
+        });
+    }
+
     return { success: true, count: cloudArchivedCount || tradeHistoryData.trades?.length || 0 };
   } catch (err) {
     const isAuthErr = err.message.includes('401') || err.message.toLowerCase().includes('api key');
@@ -174,7 +175,13 @@ export async function fetchMarketplaceTrades(force = false) {
   }
 }
 
-export function getTradeAmounts(trade, farmId) {
+export function getCurrentGlobalTaxRate() {
+  const savedTax = typeof localStorage !== 'undefined' ? localStorage.getItem('sfl_tax_rate') : null;
+  const taxSelectEl = typeof document !== 'undefined' ? document.getElementById('tax-select') : null;
+  return taxSelectEl ? (parseFloat(taxSelectEl.value) || 0) : (savedTax !== null ? parseFloat(savedTax) : 0.10);
+}
+
+export function getTradeAmounts(trade, farmId, globalTaxRateOverride = undefined) {
   const isSeller = isUserSeller(trade, farmId);
   const grossSfl = parseFloat(trade.sfl || 0);
 
@@ -183,9 +190,7 @@ export function getTradeAmounts(trade, farmId) {
     if (!rawName || rawName.startsWith('Item #')) {
       rawName = getItemNameById(trade.itemId || trade.item_id || '', trade.collection) || rawName;
     }
-    const savedTax = typeof localStorage !== 'undefined' ? localStorage.getItem('sfl_tax_rate') : null;
-    const taxSelectEl = typeof document !== 'undefined' ? document.getElementById('tax-select') : null;
-    const globalTaxRate = taxSelectEl ? (parseFloat(taxSelectEl.value) || 0) : (savedTax !== null ? parseFloat(savedTax) : 0.10);
+    const globalTaxRate = (typeof globalTaxRateOverride === 'number') ? globalTaxRateOverride : getCurrentGlobalTaxRate();
     const effectiveTaxRate = getItemTaxRate(rawName, globalTaxRate);
     const tax = Math.round((grossSfl * effectiveTaxRate) * 10000) / 10000;
     const netSfl = Math.max(0, grossSfl - tax);

@@ -1,5 +1,5 @@
 import { FLOWER_IMG_SMALL_HTML } from '../../config/constants.js';
-import { getTradeAmounts, currentSflUsdRate, tradeHistoryData } from './tradeData.js';
+import { getTradeAmounts, getCurrentGlobalTaxRate, currentSflUsdRate, tradeHistoryData } from './tradeData.js';
 import { isTradeResource, filterResources, filterNfts } from './tradeFilters.js';
 
 export function extractFarmTransferMetrics(farmObj) {
@@ -214,6 +214,7 @@ export function renderTradeSummaryMetrics(profileData, farmData = null) {
   let monthSales = 0, monthBuys = 0, monthCount = 0, monthSalesUsd = 0, monthBuysUsd = 0;
   let totalSales = 0, totalBuys = 0;
   let filteredTotalTrades = 0;
+  const globalTaxRate = getCurrentGlobalTaxRate();
 
   trades.forEach(t => {
     const isRes = isTradeResource(t);
@@ -221,7 +222,7 @@ export function renderTradeSummaryMetrics(profileData, farmData = null) {
     if (!filterNfts && !isRes) return;
     filteredTotalTrades++;
 
-    const { isSeller, netSfl, grossSfl } = getTradeAmounts(t, farmId);
+    const { isSeller, netSfl, grossSfl } = getTradeAmounts(t, farmId, globalTaxRate);
     const time = Number(t.fulfilledAt || 0);
 
     const sflUsd = parseFloat(t.sflUsd || t.sfl_usd) || currentSflUsdRate || 0;
