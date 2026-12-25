@@ -15,6 +15,7 @@ import {
   setWalrusOnesieActive,
   getFoodTierAndEnergy,
   fetchCloudPetLedger,
+  isCloudPetLedgerFresh,
   getPetAuraMultiplier,
   getPetAuraKey,
   setPetAura,
@@ -141,9 +142,9 @@ export function mountPetsPanel() {
   renderPetsCards();
   renderEnergyLedger();
 
-  if (effectiveFarmId && effectiveFarmId !== 'preview') {
+  if (effectiveFarmId && effectiveFarmId !== 'preview' && !isCloudPetLedgerFresh(effectiveFarmId)) {
     fetchCloudPetLedger(effectiveFarmId).then(events => {
-      if (events && events.length) {
+      if (events && events.length && !container.classList.contains('hidden')) {
         renderEnergyLedger();
       }
     });
@@ -282,7 +283,7 @@ function bindPetsEventListeners() {
         // Fetch latest cloud pet feed events from TiDB Cloud
         if (isPetTrackerOptedIn() && farmId && farmId !== 'preview') {
           try {
-            await fetchCloudPetLedger(farmId);
+            await fetchCloudPetLedger(farmId, { force: true });
           } catch (_) {}
         }
       } catch (err) {

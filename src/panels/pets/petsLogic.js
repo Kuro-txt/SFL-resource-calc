@@ -895,9 +895,20 @@ function getPetApiEndpoints(pathAndQuery) {
   return endpoints;
 }
 
-export async function fetchCloudPetLedger(farmId) {
+const LEDGER_FETCH_TTL_MS = 3 * 60 * 1000;
+const lastLedgerFetchByFarm = new Map();
+
+export function isCloudPetLedgerFresh(farmId) {
+  const cleanFarmId = getEffectiveFarmId(farmId);
+  if (!cleanFarmId || cleanFarmId === 'preview') return true;
+  const lastAt = lastLedgerFetchByFarm.get(String(cleanFarmId)) || 0;
+  return (Date.now() - lastAt) < LEDGER_FETCH_TTL_MS;
+}
+
+export async function fetchCloudPetLedger(farmId, { force = false } = {}) {
   const cleanFarmId = getEffectiveFarmId(farmId);
   if (!cleanFarmId || cleanFarmId === 'preview') return getStoredEnergyLedger(cleanFarmId);
+  if (!force && isCloudPetLedgerFresh(cleanFarmId)) return getStoredEnergyLedger(cleanFarmId);
 
   const endpoints = getPetApiEndpoints(`/api/pets?farmId=${cleanFarmId}&limit=100`);
   let data = null;
@@ -942,6 +953,7 @@ export async function fetchCloudPetLedger(farmId) {
       localStorage.setItem(LEDGER_STORAGE_KEY, JSON.stringify(trimmed));
     } catch (_) {}
 
+    lastLedgerFetchByFarm.set(String(cleanFarmId), Date.now());
     return trimmed.filter(item => String(item.farmId) === String(cleanFarmId));
   }
 

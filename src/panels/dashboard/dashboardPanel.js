@@ -400,12 +400,8 @@ export async function mountDashboard() {
   if (isMounting) return;
   isMounting = true;
   try {
-    if (!initialized) {
-      initDashboardPanel(); // Binds refresh btn once here
-    } else {
-      renderTemplate();
-      renderTimeRangeControls();
-      // Refresh btn listener was already bound in initDashboardPanel — do NOT re-bind
+    if (!initialized || !document.getElementById('dash-earned-mount')) {
+      initDashboardPanel();
     }
     await populateSections();
   } finally {

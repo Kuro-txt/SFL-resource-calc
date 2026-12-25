@@ -1,5 +1,22 @@
 const panels = {};
 let activePanelId = null;
+let pendingMountRaf = null;
+let switchSeq = 0;
+
+const VALID_TABS = ['dashboard', 'pets', 'inventory', 'calc', 'tradehistory', 'npc', 'wishlist', 'market'];
+const ACTIVE_BTN_CLASS = "bg-sfl-wood text-amber-200 px-4 py-2 rounded-xl font-bold text-xs border-2 border-sfl-dirt shadow-md flex items-center gap-1.5 cursor-pointer transition-colors duration-150";
+const INACTIVE_BTN_CLASS = "bg-amber-100/60 text-sfl-woodLight px-4 py-2 rounded-xl font-bold text-xs border-2 border-transparent hover:bg-amber-200/60 transition-colors duration-150 flex items-center gap-1.5 cursor-pointer";
+
+function getSectionEl(id) {
+  let sectionId = `${id}-section`;
+  if (id === 'tradehistory') sectionId = 'trade-history-section';
+  if (id === 'npc') sectionId = 'npc-gifts-section';
+  return document.getElementById(sectionId);
+}
+
+function getBtnEl(id) {
+  return document.getElementById(`tab-${id}-btn`);
+}
 
 const TAB_TO_HASH = {
   dashboard: 'dashboard',
@@ -46,39 +63,69 @@ export const PanelManager = {
     panels[id] = { onMount, onUnmount };
   },
 
-  switch(targetId, updateUrlHash = true) {
-    const validTabs = ['dashboard', 'pets', 'inventory', 'calc', 'tradehistory', 'npc', 'wishlist', 'market'];
-    if (!validTabs.includes(targetId)) {
+  switch(targetId, updateUrlHash = true, immediate = false) {
+    if (!VALID_TABS.includes(targetId)) {
       targetId = 'dashboard';
     }
 
-    if (activePanelId && panels[activePanelId]?.onUnmount) {
-      panels[activePanelId].onUnmount();
+    // No-op when clicking the already-active tab
+    if (targetId === activePanelId) {
+      return;
     }
 
-    validTabs.forEach(id => {
-      let sectionId = `${id}-section`;
-      if (id === 'tradehistory') sectionId = 'trade-history-section';
-      if (id === 'npc') sectionId = 'npc-gifts-section';
+    // Cancel any queued mount from a superseded rapid tab click
+    if (pendingMountRaf !== null) {
+      cancelAnimationFrame(pendingMountRaf);
+      pendingMountRaf = null;
+    }
 
-      const sectionEl = document.getElementById(sectionId);
-      const btnEl = document.getElementById(`tab-${id}-btn`);
+    const prevId = activePanelId;
+    if (prevId && panels[prevId]?.onUnmount) {
+      panels[prevId].onUnmount();
+    }
 
-      if (id === targetId) {
-        if (sectionEl) sectionEl.classList.remove('hidden');
-        if (btnEl) {
-          btnEl.className = "bg-sfl-wood text-amber-200 px-4 py-2 rounded-xl font-bold text-xs border-2 border-sfl-dirt shadow-md flex items-center gap-1.5 cursor-pointer";
+    if (!prevId) {
+      // Initial switch: sync all tab buttons/sections once
+      VALID_TABS.forEach(id => {
+        const sectionEl = getSectionEl(id);
+        const btnEl = getBtnEl(id);
+        if (id === targetId) {
+          if (sectionEl) {
+            sectionEl.classList.remove('hidden');
+            sectionEl.classList.add('sfl-panel-enter');
+          }
+          if (btnEl) btnEl.className = ACTIVE_BTN_CLASS;
+        } else {
+          if (sectionEl) {
+            sectionEl.classList.add('hidden');
+            sectionEl.classList.remove('sfl-panel-enter');
+          }
+          if (btnEl) btnEl.className = INACTIVE_BTN_CLASS;
         }
-      } else {
-        if (sectionEl) sectionEl.classList.add('hidden');
-        if (btnEl) {
-          btnEl.className = "bg-amber-100/60 text-sfl-woodLight px-4 py-2 rounded-xl font-bold text-xs border-2 border-transparent hover:bg-amber-200/60 transition flex items-center gap-1.5 cursor-pointer";
-        }
+      });
+    } else {
+      // Incremental switch: only touch the outgoing and incoming tab elements
+      const prevSection = getSectionEl(prevId);
+      const prevBtn = getBtnEl(prevId);
+      if (prevSection) {
+        prevSection.classList.add('hidden');
+        prevSection.classList.remove('sfl-panel-enter');
       }
-    });
+      if (prevBtn) prevBtn.className = INACTIVE_BTN_CLASS;
+
+      const nextSection = getSectionEl(targetId);
+      const nextBtn = getBtnEl(targetId);
+      if (nextSection) {
+        nextSection.classList.remove('hidden');
+        nextSection.classList.add('sfl-panel-enter');
+      }
+      if (nextBtn) nextBtn.className = ACTIVE_BTN_CLASS;
+    }
 
     activePanelId = targetId;
-    localStorage.setItem('sfl_active_tab', targetId);
+    try {
+      localStorage.setItem('sfl_active_tab', targetId);
+    } catch (_) {}
 
     // Sync URL hash for bookmarking & browser back/forward buttons
     if (updateUrlHash) {
@@ -88,9 +135,22 @@ export const PanelManager = {
       }
     }
 
-    if (panels[targetId]?.onMount) {
-      panels[targetId].onMount();
+    const mountFn = panels[targetId]?.onMount;
+    if (!mountFn) return;
+
+    if (immediate || typeof requestAnimationFrame !== 'function') {
+      mountFn();
+      return;
     }
+
+    // Let the browser paint the active tab pill + panel reveal before running mount JS
+    const seq = ++switchSeq;
+    pendingMountRaf = requestAnimationFrame(() => {
+      pendingMountRaf = null;
+      if (seq === switchSeq && activePanelId === targetId) {
+        mountFn();
+      }
+    });
   },
 
   getTabFromUrlHash() {
@@ -127,11 +187,11 @@ export const PanelManager = {
     // 1. Initial Priority: URL Hash (e.g. /#trades, /#crops)
     const urlTab = this.getTabFromUrlHash();
     if (urlTab) {
-      this.switch(urlTab, false);
+      this.switch(urlTab, false, true);
     } else {
       // 2. Fallback: Last opened tab from localStorage or default 'dashboard'
       const savedTab = localStorage.getItem('sfl_active_tab') || 'dashboard';
-      this.switch(savedTab, true);
+      this.switch(savedTab, true, true);
     }
   }
 };

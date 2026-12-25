@@ -1044,6 +1044,9 @@ export async function mountMarketPanel(force = false) {
   updateRangeButtons();
   updateCategoryButtons();
 
+  const prevMarketData = marketData;
+  let renderedFromCache = false;
+
   // If we already have cached data in memory or from localStorage, render immediately (zero-wait boot)
   if (marketData) {
     const lastUpdatedEl = document.getElementById('market-last-updated');
@@ -1054,10 +1057,16 @@ export async function mountMarketPanel(force = false) {
     renderMovers();
     renderItemsGrid();
     updateChartForItem(selectedItem, selectedRange);
+    renderedFromCache = true;
   }
 
   const data = await fetchMarketData(force);
   if (!data) return;
+
+  // Avoid double-rendering movers, grid, and Chart.js on a cache hit
+  if (renderedFromCache && !force && data === prevMarketData) {
+    return;
+  }
 
   const lastUpdatedEl = document.getElementById('market-last-updated');
   if (lastUpdatedEl) {

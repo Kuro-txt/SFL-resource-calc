@@ -16,6 +16,9 @@ let sortBy = 'netValueDesc';
 let cachedPrices = null;
 let cachedNfts = null;
 let cachedUsdRate = 0;
+let lastMarketLoadAt = 0;
+let marketLoadPromise = null;
+const MARKET_LOAD_TTL_MS = 3 * 60 * 1000;
 let isInitialized = false;
 let searchDebounceTimer = null;
 
@@ -69,11 +72,14 @@ export async function mountInventoryPanel() {
   updateFarmBadgeAndSyncTime();
   updateSubTabPillStyles();
 
-  // Load prices and NFTs in background if not already cached
-  await loadMarketAndNftData();
-
-  // Render the active sub-tab view (Resources or Boosts)
+  // Paint immediately from cached/local data so tab switches never show a blank stall
   renderActiveView();
+
+  // Refresh market/NFT data in the background only if missing or stale
+  const updated = await loadMarketAndNftData(false);
+  if (updated && !container.classList.contains('hidden')) {
+    renderActiveView();
+  }
 }
 
 /**
@@ -122,22 +128,49 @@ function updateFarmBadgeAndSyncTime() {
 /**
  * Loads price and NFT data via ApiService with deduplication and caching.
  */
-async function loadMarketAndNftData() {
+async function loadMarketAndNftData(force = false) {
+  const hasCache = Boolean(cachedPrices || (Array.isArray(cachedNfts) && cachedNfts.length > 0));
+  if (!force && hasCache && (Date.now() - lastMarketLoadAt < MARKET_LOAD_TTL_MS)) {
+    return false;
+  }
+  if (marketLoadPromise && !force) {
+    return marketLoadPromise;
+  }
+
+  const run = (async () => {
+    try {
+      const pricesPromise = ApiService.getPrices().catch(() => null);
+      const nftsPromise = ApiService.getNfts().catch(() => []);
+
+      const [pricesData, nftsData] = await Promise.all([pricesPromise, nftsPromise]);
+      let changed = false;
+
+      if (pricesData) {
+        cachedPrices = pricesData;
+        cachedUsdRate = parseFloat(pricesData.flowerPrice) || 0;
+        changed = true;
+      }
+      if (Array.isArray(nftsData) && nftsData.length > 0) {
+        cachedNfts = nftsData;
+        changed = true;
+      }
+      if (changed) {
+        lastMarketLoadAt = Date.now();
+      }
+      return changed;
+    } catch (err) {
+      console.warn("⚠️ [Inventory Panel] Notice loading market/NFT data:", err.message);
+      return false;
+    }
+  })();
+
+  marketLoadPromise = run;
   try {
-    const pricesPromise = ApiService.getPrices().catch(() => null);
-    const nftsPromise = ApiService.getNfts().catch(() => []);
-
-    const [pricesData, nftsData] = await Promise.all([pricesPromise, nftsPromise]);
-
-    if (pricesData) {
-      cachedPrices = pricesData;
-      cachedUsdRate = parseFloat(pricesData.flowerPrice) || 0;
+    return await run;
+  } finally {
+    if (marketLoadPromise === run) {
+      marketLoadPromise = null;
     }
-    if (Array.isArray(nftsData) && nftsData.length > 0) {
-      cachedNfts = nftsData;
-    }
-  } catch (err) {
-    console.warn("⚠️ [Inventory Panel] Notice loading market/NFT data:", err.message);
   }
 }
 
@@ -358,7 +391,7 @@ function bindShellEventListeners() {
       }
 
       // Also refresh latest prices and NFTs
-      await loadMarketAndNftData();
+      await loadMarketAndNftData(true);
       renderActiveView();
     } catch (err) {
       alert(`⚠️ Failed to sync farm inventory: ${err.message}`);
