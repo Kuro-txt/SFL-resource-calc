@@ -610,6 +610,30 @@ input[type=number] {
   animation-play-state: paused;
 }
 
+/* Keep floating dropdowns, popovers, and chart tooltips solid & readable */
+html:not(.dark) #gem-packs-dropdown,
+html:not(.dark) #target-search-menu,
+html:not(.dark) #chart-item-search-dropdown,
+html:not(.dark) #calendar-chart-tooltip,
+html:not(.dark) #multi-item-chart-tooltip,
+html:not(.dark) #item-compare-dropdown,
+html:not(.dark) #wishlist-search-menu {
+  background-color: #fbf4e4 !important;
+  border-color: #b8844c !important;
+}
+
+.dark #gem-packs-dropdown,
+.dark #target-search-menu,
+.dark #chart-item-search-dropdown,
+.dark #calendar-chart-tooltip,
+.dark #multi-item-chart-tooltip,
+.dark #item-compare-dropdown,
+.dark #wishlist-search-menu {
+  background-color: #111b2c !important;
+  border-color: rgba(56, 189, 248, 0.36) !important;
+  box-shadow: 0 12px 30px rgba(2, 6, 23, 0.72), 0 0 18px rgba(34, 211, 238, 0.12);
+}
+
 /* ========================================================
    SMOOTH TAB PANEL TRANSITION (GPU-ONLY)
 ======================================================== */
