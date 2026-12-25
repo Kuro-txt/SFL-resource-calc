@@ -20,7 +20,21 @@ import { ApiService } from '../../services/api.js';
 import { getItemNameById } from '../../data/knownIds.js';
 import { getDateRangeBounds } from './dashboardPanel.js';
 import { ITEM_CATEGORIES, CATEGORY_META, getItemCategory } from './dashboardEarned.js';
-import { fetchRollupArchive, convertArchiveToSpentItems } from './dashboardArchiveLoader.js';
+import { fetchRollupArchive, getRollupArchiveSync, convertArchiveToSpentItems } from './dashboardArchiveLoader.js';
+import {
+  getNormalizedPriceFromCache,
+  getDaysInRange,
+  getBaselinesData,
+  findLatestBaselineOnOrBefore,
+  findEarliestBaselineAfter,
+  getTradesOffsetsInRange,
+  getCachedSpent,
+  setCachedSpent,
+  getStoreVersion,
+  resetDashboardStore,
+  hydrateDashboardStore,
+  isDashboardStoreHydrated
+} from './dashboardStore.js';
 
 export { getGemFlowerPrice };
 
@@ -69,13 +83,8 @@ function getItemPrice(name) {
   if (clean === 'gem' || clean === 'gems') {
     return getGemFlowerPrice();
   }
-  if (window.allPrices) {
-    const match = Object.keys(window.allPrices).find(k => normalizeItemKey(k) === clean);
-    if (match) {
-      const p = parseFloat(window.allPrices[match]) || 0;
-      if (p > 0) return p > 100 ? p / 1000 : p;
-    }
-  }
+  const cachedPrice = getNormalizedPriceFromCache(clean);
+  if (cachedPrice > 0) return cachedPrice;
   const betty = getBettyUnitPrice(clean);
   if (betty !== null && betty > 0) return betty;
   const fallback = RESOURCE_FLOWER_FALLBACK_PRICES[clean];
@@ -89,21 +98,12 @@ const IGNORE_ITEMS = new Set([
   'flower', 'sfl', 'coin', 'coins', 'gem', 'blockbuck', 'loveletter', 'currentcoins'
 ]);
 
-// ── In-Memory RAM Caches (0 bytes written to localStorage) ─────────────────────
-const baselineMemoryCache = new Map();
-const spentDataMemoryCache = new Map();
-const BASELINE_CACHE_TTL = 3 * 60 * 1000; // 3 minutes TTL in RAM
-const SPENT_CACHE_TTL = 3 * 60 * 1000;    // 3 minutes TTL in RAM
-
 export function clearBaselineMemoryCache() {
-  baselineMemoryCache.clear();
-  spentDataMemoryCache.clear();
+  resetDashboardStore();
 }
 
-export async function loadSpentData(boundsInput = 'week', force = false) {
+export function computeSpentItemsSync(boundsInput = 'week', preloadedArchive = null) {
   const result = {};
-  let history = [];
-  try { history = JSON.parse(localStorage.getItem('sfl_daily_snapshots') || '[]'); } catch (_) {}
 
   const bounds = (typeof boundsInput === 'object' && boundsInput?.minDateStr)
     ? boundsInput
@@ -114,51 +114,26 @@ export async function loadSpentData(boundsInput = 'week', force = false) {
   const minDateStr = bounds.minDateStr || '';
   const maxDateStr = bounds.maxDateStr || '';
 
-  const farmId = localStorage.getItem('sfl_farm_id') || document.getElementById('farm-id')?.value?.trim() || '';
+  let farmId = '';
+  try { farmId = localStorage.getItem('sfl_farm_id') || ''; } catch (_) {}
+  if (!farmId && typeof document !== 'undefined') {
+    farmId = document.getElementById('farm-id')?.value?.trim() || '';
+  }
 
-  // 0. Check in-memory RAM cache for precomputed spent items
   const currentGemPrice = getGemFlowerPrice();
   const currentRatio = getCoinFlowerRatio();
-  const spentCacheKey = `${farmId}_${minDateStr}_${maxDateStr}_${bounds.timeRange || ''}_${currentGemPrice}_${currentRatio}`;
-  if (!force) {
-    const cachedSpent = spentDataMemoryCache.get(spentCacheKey);
-    if (cachedSpent && (Date.now() - cachedSpent.timestamp < SPENT_CACHE_TTL)) {
-      return cachedSpent.data;
-    }
+  const spentCacheKey = `${farmId}_${minDateStr}_${maxDateStr}_${bounds.timeRange || ''}_${currentGemPrice}_${currentRatio}_${getStoreVersion()}`;
+
+  if (!preloadedArchive) {
+    const cachedSpent = getCachedSpent(spentCacheKey);
+    if (cachedSpent) return cachedSpent;
   }
 
-  // ── Gather all trade activity (fulfilled sold/bought and in-game shop sales) ──
-  const tradesSold = {};
-  const tradesBought = {};
+  // 1. Pre-normalized trades in range (O(T) integer timestamp compare, zero regex)
+  const { tradesSold, tradesBought } = getTradesOffsetsInRange(minTimestamp, maxTimestamp, farmId);
 
-  // 1. Fulfilled Trades (from in-memory tradeHistoryData or cloud archive)
-  let tradesList = tradeHistoryData?.trades || [];
-  if (tradesList.length === 0 && farmId) {
-    try {
-      const cloud = await ApiService.getCloudTrades(farmId);
-      if (cloud?.trades && Array.isArray(cloud.trades)) {
-        tradesList = cloud.trades;
-      }
-    } catch (_) {}
-  }
-
-  tradesList.forEach(t => {
-    const fulfilledAt = parseInt(t.fulfilledAt || 0, 10);
-    if (fulfilledAt > 0 && (fulfilledAt < minTimestamp || fulfilledAt > maxTimestamp)) return;
-
-    const rawName = t.itemName || t.name || t.item || '';
-    const clean = normalizeItemKey((rawName && !rawName.startsWith('Item #')) ? rawName : getItemNameById(t.itemId || rawName, t.collection));
-    if (!clean) return;
-
-    const qty = parseFloat(t.quantity || 1);
-    const isSeller = t.tradeType === 'sold' || (t.initiatedBy && String(t.initiatedBy.id || t.initiatedBy) === String(farmId));
-
-    if (isSeller) {
-      tradesSold[clean] = (tradesSold[clean] || 0) + qty;
-    } else {
-      tradesBought[clean] = (tradesBought[clean] || 0) + qty;
-    }
-  });
+  // 2. Daily snapshots in range (already parsed in RAM)
+  const history = getDaysInRange(minDateStr, maxDateStr);
 
   // 3. In-Game Shop Sales (from live farmActivity)
   const liveActivity = {
@@ -167,17 +142,12 @@ export async function loadSpentData(boundsInput = 'week', force = false) {
     ...(window.farmData?.farm?.farmActivity || {})
   };
 
-  const timeRange = bounds.timeRange || (typeof boundsInput === 'string' ? boundsInput : 'day');
-
   let hasSavedSpent = false;
   let totalCoinsSpent = 0;
   let totalGemsSpent = 0;
 
-  // 1. First, check sfl_daily_snapshots for saved spent records
-  history.forEach(h => {
-    const d = h.date || h.yield_date || '';
-    if (minDateStr && (d < minDateStr || d > maxDateStr)) return;
-
+  for (let idx = 0; idx < history.length; idx++) {
+    const h = history[idx];
     let dayCoinsSpent = 0;
     let dayGemsSpent = 0;
 
@@ -186,37 +156,36 @@ export async function loadSpentData(boundsInput = 'week', force = false) {
 
     if (Array.isArray(rawSpent) && rawSpent.length > 0) {
       hasSavedSpent = true;
-      rawSpent.forEach(item => {
+      for (let j = 0; j < rawSpent.length; j++) {
+        const item = rawSpent[j];
         const name = item.name || item.crop || item.item;
-        if (!name) return;
+        if (!name) continue;
         const clean = normalizeItemKey(name);
         if (clean === 'coins') {
           dayCoinsSpent = Math.max(dayCoinsSpent, parseFloat(item.qty || 0));
-          return;
+          continue;
         }
         if (clean === 'gem' || clean === 'gems') {
           dayGemsSpent = Math.max(dayGemsSpent, parseFloat(item.qty || 0));
-          return;
+          continue;
         }
-        if (!isAllowedDifferenceItem(clean)) return;
+        if (!isAllowedDifferenceItem(clean)) continue;
 
-        // Deduct sold items (ignoring unsold listings)
         const soldOffset = tradesSold[clean] || 0;
         let qty = parseFloat(item.qty || 0);
         if (soldOffset > 0) {
           qty = Math.max(0, qty - soldOffset);
         }
-        if (qty <= 0.01) return; // Sold item is NOT spent!
+        if (qty <= 0.01) continue;
 
         const officialName = ALLOWED_ITEM_NAMES[clean] || name;
         if (!result[officialName]) result[officialName] = { qty: 0, flowers: 0 };
         const flowers = parseFloat(item.flowers || (qty * getItemPrice(officialName) * 0.9));
         result[officialName].qty += qty;
         result[officialName].flowers += flowers;
-      });
+      }
     }
 
-    // Accumulate coins spent (deduplicate between coinsObj and rawSpent)
     const rawActs = h.cropActivityYields || h.crop_activity_yields || [];
     const coinsObj = (Array.isArray(rawActs) ? rawActs.find(a => a && (a.type === 'coins' || a.crop === 'Coins')) : null) || h.coins;
     if (coinsObj && coinsObj.coinsSpent) {
@@ -224,66 +193,15 @@ export async function loadSpentData(boundsInput = 'week', force = false) {
     }
     totalCoinsSpent += dayCoinsSpent;
 
-    // Accumulate gems spent (deduplicate between gemsObj and rawSpent)
     const gemsObj = (Array.isArray(rawActs) ? rawActs.find(a => a && (a.type === 'gems' || a.crop === 'Gems')) : null) || h.gems;
     if (gemsObj && gemsObj.gemsSpent) {
       dayGemsSpent = Math.max(dayGemsSpent, parseFloat(gemsObj.gemsSpent || 0));
     }
     totalGemsSpent += dayGemsSpent;
-  });
-
-  // 2. Compute Gems spent (and fallback resources spent) from preharvest_baselines & live inventory
-  const client = window.supabaseClient || (typeof supabaseClient !== 'undefined' ? supabaseClient : null);
-  const user = window.currentUser;
-
-  let baselineRows = [];
-  if (client && (user || farmId)) {
-    const baselineCacheKey = `baselines_${user?.id || farmId}`;
-    const cachedBaselines = baselineMemoryCache.get(baselineCacheKey);
-
-    if (!force && cachedBaselines && (Date.now() - cachedBaselines.timestamp < BASELINE_CACHE_TTL)) {
-      baselineRows = cachedBaselines.data;
-    } else {
-      try {
-        let query = client
-          .from('preharvest_baselines')
-          .select('snapshot_date, stock, farm_activity')
-          .order('snapshot_date', { ascending: false })
-          .limit(35); // 35 rows covers Day, Week, and Month navigations at once in RAM
-
-        if (user?.id) query = query.eq('user_id', user.id);
-        else if (farmId) query = query.eq('farm_id', farmId);
-
-        const { data } = await query;
-        if (data && Array.isArray(data)) {
-          baselineRows = data;
-          baselineMemoryCache.set(baselineCacheKey, { data, timestamp: Date.now() });
-        }
-      } catch (_) {}
-    }
   }
 
-  // Fallback to Backend /api/baselines if direct Supabase query returned 0 rows (e.g. unauthenticated or RLS protected)
-  if (baselineRows.length === 0 && (farmId || user?.id)) {
-    try {
-      const backend = window.BACKEND_URL || '';
-      let res = await fetch(`/api/baselines?farmId=${encodeURIComponent(farmId)}&userId=${encodeURIComponent(user?.id || '')}`);
-      if (!res.ok && backend) {
-        res = await fetch(`${backend}/api/baselines?farmId=${encodeURIComponent(farmId)}&userId=${encodeURIComponent(user?.id || '')}`);
-      }
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success && Array.isArray(json.data) && json.data.length > 0) {
-          baselineRows = json.data;
-          const baselineCacheKey = `baselines_${user?.id || farmId}`;
-          baselineMemoryCache.set(baselineCacheKey, { data: baselineRows, timestamp: Date.now() });
-        }
-      }
-    } catch (_) {}
-  }
-
-  // Combine chronological baselines + live inventory
-  const chronological = [...baselineRows].sort((a, b) => (a.snapshot_date || '').localeCompare(b.snapshot_date || ''));
+  // 4. Read pre-loaded baselines straight from RAM (O(1) / O(log B))
+  const { chronological, byDate: baselineMap } = getBaselinesData();
   const rawLiveStock = window.farmInventoryData || window.farmData?.inventory || window.farmData?.farm?.inventory || null;
   let liveStock = (rawLiveStock && typeof rawLiveStock === 'object' && Object.keys(rawLiveStock).length > 0) ? rawLiveStock : null;
 
@@ -300,54 +218,40 @@ export async function loadSpentData(boundsInput = 'week', force = false) {
   const hasLiveStock = liveStock && typeof liveStock === 'object' && Object.keys(liveStock).length > 0;
   const todayUtcStr = new Date().toISOString().split('T')[0];
 
-  const allSnapshots = [...chronological];
-  if (hasLiveStock) {
-    allSnapshots.push({
-      snapshot_date: todayUtcStr,
-      stock: liveStock,
-      farm_activity: liveActivity,
-      isLive: true
-    });
-  }
+  const allSnapshots = hasLiveStock
+    ? [...chronological, { snapshot_date: todayUtcStr, stock: liveStock, farm_activity: liveActivity, isLive: true }]
+    : chronological;
 
-  // ── 2. Day-by-day 22:30 UTC vs 00:00 UTC Gems Difference Calculation ──
-  // Per user rule: Compare 22:30 UTC gems with 00:00 UTC baseline gems; if difference is negative, show in spend for gems.
+  // Day-by-day 22:30 UTC vs 00:00 UTC Gems Difference Calculation
   const targetDates = getDateRangeList(minDateStr, maxDateStr);
-  const baselineMap = new Map();
-  chronological.forEach(b => {
-    if (b.snapshot_date) baselineMap.set(b.snapshot_date, b);
-  });
-
   const snapshotMap = new Map();
-  history.forEach(h => {
+  for (let i = 0; i < history.length; i++) {
+    const h = history[i];
     const d = h.date || h.yield_date;
     if (d) snapshotMap.set(d, h);
-  });
+  }
 
   let gemsSpentFromDiffs = 0;
   let activeDayMeta = null;
 
-  for (const dateStr of targetDates) {
+  for (let i = 0; i < targetDates.length; i++) {
+    const dateStr = targetDates[i];
     const isToday = (dateStr === todayUtcStr);
     const snap = snapshotMap.get(dateStr);
     const snapActs = Array.isArray(snap?.cropActivityYields) ? snap.cropActivityYields
       : (Array.isArray(snap?.crop_activity_yields) ? snap.crop_activity_yields : []);
     const snapGems = snapActs.find(a => a && a.type === 'gems') || snap?.gems;
 
-    // 1. Get 00:00 UTC Baseline Gems
     let startGems = null;
     if (snapGems && snapGems.startGems !== undefined) {
       startGems = parseFloat(snapGems.startGems);
     } else if (baselineMap.has(dateStr)) {
       startGems = getGemCount(baselineMap.get(dateStr).stock);
     } else {
-      const prior = chronological.filter(b => b.snapshot_date <= dateStr);
-      if (prior.length > 0) {
-        startGems = getGemCount(prior[prior.length - 1].stock);
-      }
+      const prior = findLatestBaselineOnOrBefore(dateStr);
+      if (prior) startGems = getGemCount(prior.stock);
     }
 
-    // 2. Get 22:30 UTC (or Live) Gems
     let endGems = null;
     if (isToday) {
       const liveGemCount = hasLiveStock ? getGemCount(liveStock) : null;
@@ -366,26 +270,20 @@ export async function loadSpentData(boundsInput = 'week', force = false) {
         if (baselineMap.has(nextDayStr)) {
           endGems = getGemCount(baselineMap.get(nextDayStr).stock);
         } else {
-          const later = chronological.filter(b => b.snapshot_date > dateStr);
-          if (later.length > 0) {
-            endGems = getGemCount(later[0].stock);
-          }
+          const later = findEarliestBaselineAfter(dateStr);
+          if (later) endGems = getGemCount(later.stock);
         }
       }
     }
 
-    // 3. Compute Difference: 22 UTC minus 0 UTC
     if (startGems !== null && endGems !== null) {
       const diff = Math.round((endGems - startGems) * 10) / 10;
-      // If difference is negative, show in spend for gems
       if (diff < 0) {
-        const daySpent = Math.abs(diff);
-        gemsSpentFromDiffs += daySpent;
+        gemsSpentFromDiffs += Math.abs(diff);
         activeDayMeta = { date: dateStr, startGems, endGems, diff, isToday };
       }
     }
 
-    // Fallback activeDayMeta if snapGems recorded gem spend
     if (!activeDayMeta && snapGems && parseFloat(snapGems.gemsSpent || 0) > 0) {
       const sG = snapGems.startGems !== undefined ? parseFloat(snapGems.startGems) : startGems;
       const eG = snapGems.endGems !== undefined ? parseFloat(snapGems.endGems) : endGems;
@@ -394,14 +292,13 @@ export async function loadSpentData(boundsInput = 'week', force = false) {
     }
   }
 
-  // Consolidate gems spent
   if (gemsSpentFromDiffs > 0) {
     totalGemsSpent = Math.max(totalGemsSpent, gemsSpentFromDiffs);
   } else if (activeDayMeta && activeDayMeta.diff < 0 && totalGemsSpent === 0) {
     totalGemsSpent = Math.abs(activeDayMeta.diff);
   }
 
-  // Fallback resources calculation for crops/items if no saved spent
+  // Fallback resources calculation if no saved spent
   const grossDrops = {};
   if (!hasSavedSpent && allSnapshots.length >= 2) {
     for (let i = 1; i < allSnapshots.length; i++) {
@@ -429,7 +326,6 @@ export async function loadSpentData(boundsInput = 'week', force = false) {
     }
   }
 
-  // Fallback resources calculation if no saved spent
   if (!hasSavedSpent && Object.keys(grossDrops).length > 0) {
     const earliestAct = chronological[0]?.farm_activity || {};
     const latestAct = chronological[chronological.length - 1]?.farm_activity || liveActivity;
@@ -438,8 +334,8 @@ export async function loadSpentData(boundsInput = 'week', force = false) {
       const officialName = ALLOWED_ITEM_NAMES[clean] || clean;
       const sold = tradesSold[clean] || 0;
       const bought = tradesBought[clean] || 0;
-      const shop = Math.max(0, 
-        (parseFloat(latestAct[officialName + ' Sold']) || 0) - 
+      const shop = Math.max(0,
+        (parseFloat(latestAct[officialName + ' Sold']) || 0) -
         (parseFloat(earliestAct[officialName + ' Sold']) || 0)
       );
 
@@ -454,7 +350,6 @@ export async function loadSpentData(boundsInput = 'week', force = false) {
     }
   }
 
-  // Add Coins if spent > 0
   if (totalCoinsSpent > 0) {
     const ratio = getCoinFlowerRatio();
     const coinSpentFlowers = isFinite(ratio) && ratio > 0
@@ -463,7 +358,6 @@ export async function loadSpentData(boundsInput = 'week', force = false) {
     result['Coins'] = { qty: Math.round(totalCoinsSpent), flowers: coinSpentFlowers };
   }
 
-  // Add Gems ONLY if spent > 0 (if gained or none, show none)
   if (totalGemsSpent > 0) {
     const gemPrice = getGemFlowerPrice();
     const gemSpentFlowers = parseFloat((totalGemsSpent * gemPrice).toFixed(3));
@@ -484,9 +378,9 @@ export async function loadSpentData(boundsInput = 'week', force = false) {
     }))
     .sort((a, b) => b.flowers - a.flowers);
 
-  // If no spent items found locally, and viewing month/week, check cloud rollup archive
+  // If no spent items found locally, read week/month rollup archive synchronously from RAM
   if (finalItems.length === 0 && (bounds.timeRange === 'month' || bounds.timeRange === 'week' || bounds.timeRange === '7d')) {
-    const archive = await fetchRollupArchive(bounds);
+    const archive = preloadedArchive || getRollupArchiveSync(bounds);
     if (archive) {
       const archiveSpent = convertArchiveToSpentItems(archive);
       if (archiveSpent.length > 0) {
@@ -495,7 +389,6 @@ export async function loadSpentData(boundsInput = 'week', force = false) {
     }
   }
 
-  // Ensure gems obey the active gem price (e.g. Free Gems = 0 flowers)
   if (currentGemPrice === 0) {
     finalItems.forEach(item => {
       if (item.name === 'Gems' || item.name === 'Gem') {
@@ -505,7 +398,30 @@ export async function loadSpentData(boundsInput = 'week', force = false) {
     });
   }
 
-  spentDataMemoryCache.set(spentCacheKey, { data: finalItems, timestamp: Date.now() });
+  if (!preloadedArchive) {
+    setCachedSpent(spentCacheKey, finalItems);
+  }
+  return finalItems;
+}
+
+export async function loadSpentData(boundsInput = 'week', force = false) {
+  if (force || !isDashboardStoreHydrated()) {
+    await hydrateDashboardStore({ force });
+  }
+  const bounds = (typeof boundsInput === 'object' && boundsInput?.minDateStr)
+    ? boundsInput
+    : getDateRangeBounds(boundsInput || 'day');
+
+  let finalItems = computeSpentItemsSync(bounds);
+
+  if (finalItems.length === 0 && (bounds.timeRange === 'month' || bounds.timeRange === 'week' || bounds.timeRange === '7d')) {
+    const archive = await fetchRollupArchive(bounds);
+    if (archive) {
+      const archiveSpent = convertArchiveToSpentItems(archive);
+      if (archiveSpent.length > 0) finalItems = archiveSpent;
+    }
+  }
+
   return finalItems;
 }
 
@@ -840,6 +756,9 @@ export async function renderSpentSection(mountEl, boundsInput = 'day', preloaded
     });
   }
 
+  // Store latest renderers so the delegated click handler never reads a stale timeframe closure
+  mountEl._spentRenderers = { getCategoryPillsHtml, getItemsListHtml };
+
   // Delegated listener on stable parent — survives innerHTML re-renders of pill/list children
   if (!mountEl._spentCatListenerBound) {
     mountEl._spentCatListenerBound = true;
@@ -849,10 +768,12 @@ export async function renderSpentSection(mountEl, boundsInput = 'day', preloaded
       const targetCat = btn.getAttribute('data-cat');
       if (!targetCat || targetCat === currentSpentCategory) return;
       currentSpentCategory = targetCat;
+      const renderers = mountEl._spentRenderers;
+      if (!renderers) return;
       const pillsContainer = mountEl.querySelector('#dash-spent-cat-pills');
       const listContainer = mountEl.querySelector('#dash-spent-items-list');
-      if (pillsContainer) pillsContainer.innerHTML = getCategoryPillsHtml();
-      if (listContainer) listContainer.innerHTML = getItemsListHtml();
+      if (pillsContainer) pillsContainer.innerHTML = renderers.getCategoryPillsHtml();
+      if (listContainer) listContainer.innerHTML = renderers.getItemsListHtml();
     });
   }
 }

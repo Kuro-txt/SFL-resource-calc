@@ -1,82 +1,33 @@
 import { getCoinFlowerRatio, getGemFlowerPrice } from '../../config/constants.js';
+import {
+  getMonthArchive,
+  getWeekArchive,
+  isDashboardStoreHydrated,
+  hydrateDashboardStore
+} from './dashboardStore.js';
 
-const archiveMemoryCache = new Map();
+export function getRollupArchiveSync(bounds) {
+  if (!bounds) return null;
+  if (bounds.timeRange === 'month' && bounds.monthKey) {
+    return getMonthArchive(bounds.monthKey);
+  }
+  if ((bounds.timeRange === 'week' || bounds.timeRange === '7d') && bounds.minDateStr) {
+    return getWeekArchive(bounds.minDateStr);
+  }
+  return null;
+}
 
 export async function fetchRollupArchive(bounds) {
   if (!bounds || (!bounds.monthKey && !bounds.minDateStr)) return null;
 
-  const activeUser = window.currentUser;
-  const farmId = localStorage.getItem('sfl_farm_id') || document.getElementById('farm-id')?.value?.trim() || '';
-  const userId = activeUser?.id || '';
-
-  const cacheKey = bounds.timeRange === 'month' 
-    ? `m_${userId || farmId}_${bounds.monthKey}` 
-    : `w_${userId || farmId}_${bounds.minDateStr}`;
-
-  if (archiveMemoryCache.has(cacheKey)) {
-    return archiveMemoryCache.get(cacheKey);
+  // Instant 0ms read if already hydrated in RAM
+  if (isDashboardStoreHydrated()) {
+    return getRollupArchiveSync(bounds);
   }
 
-  let record = null;
-  const client = window.supabaseClient;
-
-  // 1. Month Archive Lookup
-  if (bounds.timeRange === 'month' && bounds.monthKey) {
-    if (client && userId) {
-      try {
-        const { data, error } = await client
-          .from('monthly_yields')
-          .select('*')
-          .eq('user_id', userId)
-          .eq('month_key', bounds.monthKey)
-          .maybeSingle();
-        if (!error && data) record = data;
-      } catch (_) {}
-    }
-
-    if (!record) {
-      try {
-        const backend = window.BACKEND_URL || '';
-        const res = await fetch(`${backend}/api/monthly-yields?userId=${encodeURIComponent(userId)}&farmId=${encodeURIComponent(farmId)}&monthKey=${encodeURIComponent(bounds.monthKey)}`);
-        const json = await res.json();
-        if (json.success && Array.isArray(json.data) && json.data.length > 0) {
-          record = json.data.find(r => r.month_key === bounds.monthKey) || json.data[0];
-        }
-      } catch (_) {}
-    }
-  }
-
-  // 2. Week Archive Lookup
-  if ((bounds.timeRange === 'week' || bounds.timeRange === '7d') && bounds.minDateStr) {
-    if (client && userId) {
-      try {
-        const { data, error } = await client
-          .from('weekly_yields')
-          .select('*')
-          .eq('user_id', userId)
-          .eq('week_start', bounds.minDateStr)
-          .maybeSingle();
-        if (!error && data) record = data;
-      } catch (_) {}
-    }
-
-    if (!record) {
-      try {
-        const backend = window.BACKEND_URL || '';
-        const res = await fetch(`${backend}/api/weekly-yields?userId=${encodeURIComponent(userId)}&farmId=${encodeURIComponent(farmId)}`);
-        const json = await res.json();
-        if (json.success && Array.isArray(json.data) && json.data.length > 0) {
-          record = json.data.find(r => (r.week_start || '').split('T')[0] === bounds.minDateStr);
-        }
-      } catch (_) {}
-    }
-  }
-
-  if (record) {
-    archiveMemoryCache.set(cacheKey, record);
-  }
-
-  return record;
+  // Otherwise hydrate the entire dashboard store (all weeks, months, baselines, trades) once
+  await hydrateDashboardStore();
+  return getRollupArchiveSync(bounds);
 }
 
 export function convertArchiveToEarnedTotals(archive) {

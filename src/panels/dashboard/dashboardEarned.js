@@ -2,7 +2,14 @@ import { FLOWER_IMG_SMALL_HTML, RESOURCE_FLOWER_FALLBACK_PRICES, isAllowedDiffer
 import { normalizeItemKey, getBettyUnitPrice, roundUpToThreeDecimals, formatItemUnitPrice } from '../../utils/formatters.js';
 import { getItemIcon } from '../../utils/itemIcons.js';
 import { getDateRangeBounds } from './dashboardPanel.js';
-import { fetchRollupArchive, convertArchiveToEarnedTotals } from './dashboardArchiveLoader.js';
+import { fetchRollupArchive, getRollupArchiveSync, convertArchiveToEarnedTotals } from './dashboardArchiveLoader.js';
+import {
+  getNormalizedPriceFromCache,
+  getDaysInRange,
+  getCachedEarned,
+  setCachedEarned,
+  getStoreVersion
+} from './dashboardStore.js';
 
 // ─── Categories & Icons ───────────────────────────────────────────────────────
 
@@ -53,21 +60,16 @@ export function getItemCategory(name) {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function getItemPrice(name) {
-  if (name === 'Coins' || normalizeItemKey(name) === 'coins') {
+  const cleanKey = normalizeItemKey(name);
+  if (cleanKey === 'coins') {
     const ratio = getCoinFlowerRatio();
     return isFinite(ratio) && ratio > 0 ? (1 / ratio) : 0;
   }
-  if (window.allPrices) {
-    const cleanKey = normalizeItemKey(name);
-    const match = Object.keys(window.allPrices).find(k => normalizeItemKey(k) === cleanKey);
-    if (match) {
-      const p = parseFloat(window.allPrices[match]) || 0;
-      if (p > 0) return p > 100 ? p / 1000 : p;
-    }
-  }
-  const betty = getBettyUnitPrice(normalizeItemKey(name));
+  const cachedPrice = getNormalizedPriceFromCache(cleanKey);
+  if (cachedPrice > 0) return cachedPrice;
+  const betty = getBettyUnitPrice(cleanKey);
   if (betty !== null && betty > 0) return betty;
-  const fallback = RESOURCE_FLOWER_FALLBACK_PRICES[normalizeItemKey(name)];
+  const fallback = RESOURCE_FLOWER_FALLBACK_PRICES[cleanKey];
   if (fallback && fallback > 0) return fallback;
   return 0.01;
 }
@@ -84,20 +86,16 @@ function fmtDate(dateStr) {
 // ─── Data loading ─────────────────────────────────────────────────────────────
 
 export function getLocalEarnedRows(boundsInput = 'week') {
-  let history = [];
-  try { history = JSON.parse(localStorage.getItem('sfl_daily_snapshots') || '[]'); }
-  catch { history = []; }
-  if (!Array.isArray(history)) return [];
-
   const bounds = (typeof boundsInput === 'object' && boundsInput?.minDateStr)
     ? boundsInput
     : getDateRangeBounds(boundsInput || 'day');
 
+  const history = getDaysInRange(bounds.minDateStr, bounds.maxDateStr);
+  if (!Array.isArray(history) || history.length === 0) return [];
+
   return history
     .filter(e => {
       if (!e) return false;
-      const d = e.date || e.yield_date || '';
-      if (d < bounds.minDateStr || d > bounds.maxDateStr) return false;
       return (parseFloat(e.totalCount || e.total_count) > 0) || (Array.isArray(e.crops) && e.crops.length > 0) || (e.cropActivityYields && e.cropActivityYields.length > 0);
     })
     .map(e => {
@@ -206,16 +204,46 @@ try {
   if (saved !== null) isEarnedOpen = (saved === 'true');
 } catch (_) {}
 
+export function computeEarnedTotalsSync(boundsInput = 'day', preloadedArchive = null) {
+  const bounds = (typeof boundsInput === 'object' && boundsInput?.minDateStr)
+    ? boundsInput
+    : getDateRangeBounds(boundsInput || 'day');
+
+  const taxRate = typeof localStorage !== 'undefined' ? (localStorage.getItem('sfl_tax_rate') ?? '0.1') : '0.1';
+  const ratio = getCoinFlowerRatio();
+  const cacheKey = `${bounds.timeRange || ''}_${bounds.minDateStr}_${bounds.maxDateStr}_${taxRate}_${ratio}_${getStoreVersion()}`;
+
+  if (!preloadedArchive) {
+    const cached = getCachedEarned(cacheKey);
+    if (cached) return cached;
+  }
+
+  let totals = aggregateLocalEarned(bounds);
+
+  // If local daily snapshots have no rows for this range, check RAM rollup archive synchronously
+  if (Object.keys(totals).length === 0 && (bounds.timeRange === 'month' || bounds.timeRange === 'week' || bounds.timeRange === '7d')) {
+    const archive = preloadedArchive || getRollupArchiveSync(bounds);
+    if (archive) {
+      totals = convertArchiveToEarnedTotals(archive);
+    }
+  }
+
+  if (!preloadedArchive) {
+    setCachedEarned(cacheKey, totals);
+  }
+  return totals;
+}
+
 export async function loadEarnedTotals(boundsInput = 'day', preloadedArchive = null) {
   const bounds = (typeof boundsInput === 'object' && boundsInput?.minDateStr)
     ? boundsInput
     : getDateRangeBounds(boundsInput || 'day');
 
-  let totals = aggregateLocalEarned(bounds);
+  let totals = computeEarnedTotalsSync(bounds, preloadedArchive);
 
-  // If local daily snapshots have no rows for this range, check preloaded archive or fetch from cloud
-  if (Object.keys(totals).length === 0 && (bounds.timeRange === 'month' || bounds.timeRange === 'week' || bounds.timeRange === '7d')) {
-    const archive = preloadedArchive || (await fetchRollupArchive(bounds));
+  // If still empty and not yet hydrated from cloud, hydrate RAM store once and retry
+  if (Object.keys(totals).length === 0 && !preloadedArchive && (bounds.timeRange === 'month' || bounds.timeRange === 'week' || bounds.timeRange === '7d')) {
+    const archive = await fetchRollupArchive(bounds);
     if (archive) {
       totals = convertArchiveToEarnedTotals(archive);
     }
@@ -532,6 +560,9 @@ export async function renderEarnedSection(mountEl, boundsInput = 'day', preloade
     });
   }
 
+  // Store latest renderers so the delegated click handler never reads a stale timeframe closure
+  mountEl._earnedRenderers = { getCategoryPillsHtml, getItemsListHtml };
+
   // Delegated listener on stable parent — survives innerHTML re-renders of pill/list children
   if (!mountEl._earnedCatListenerBound) {
     mountEl._earnedCatListenerBound = true;
@@ -541,10 +572,12 @@ export async function renderEarnedSection(mountEl, boundsInput = 'day', preloade
       const targetCat = btn.getAttribute('data-cat');
       if (!targetCat || targetCat === currentEarnedCategory) return;
       currentEarnedCategory = targetCat;
+      const renderers = mountEl._earnedRenderers;
+      if (!renderers) return;
       const pillsContainer = mountEl.querySelector('#dash-earned-cat-pills');
       const listContainer = mountEl.querySelector('#dash-earned-items-list');
-      if (pillsContainer) pillsContainer.innerHTML = getCategoryPillsHtml();
-      if (listContainer) listContainer.innerHTML = getItemsListHtml();
+      if (pillsContainer) pillsContainer.innerHTML = renderers.getCategoryPillsHtml();
+      if (listContainer) listContainer.innerHTML = renderers.getItemsListHtml();
     });
   }
 }
