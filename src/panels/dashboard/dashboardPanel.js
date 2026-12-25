@@ -3,8 +3,14 @@
 // Supports dynamic time ranges: Day (Daily), Week (7 Days), and Month (30 Days),
 // with historical date range navigation (previous/next arrows and touch swipe).
 
-import { renderEarnedSection, aggregateLocalEarned, loadEarnedTotals } from './dashboardEarned.js';
-import { renderSpentSection, loadSpentData, clearBaselineMemoryCache } from './dashboardSpent.js';
+import { renderEarnedSection, computeEarnedTotalsSync } from './dashboardEarned.js';
+import { renderSpentSection, computeSpentItemsSync, clearBaselineMemoryCache } from './dashboardSpent.js';
+import {
+  hydrateDashboardStore,
+  isDashboardStoreFresh,
+  invalidateComputedCache,
+  loadLocalSnapshotsIntoStore
+} from './dashboardStore.js';
 
 let initialized = false;
 let activeTimeRange = 'day'; // 'day' | 'week' | 'month'
@@ -98,12 +104,12 @@ export function getDateRangeBounds(timeRange = activeTimeRange, offset = activeT
   };
 }
 
-async function renderKpiBanner(bounds = getDateRangeBounds(), preloadedSpentItems = null, preloadedTotals = null) {
+function renderKpiBanner(bounds = getDateRangeBounds(), preloadedSpentItems = null, preloadedTotals = null) {
   const mount = document.getElementById('dash-kpi-banner');
   if (!mount) return;
 
   // 1. Earned Output (including Coins converted via user ratio)
-  const totals = preloadedTotals || (await loadEarnedTotals(bounds));
+  const totals = preloadedTotals || computeEarnedTotalsSync(bounds);
   const grandFlowers = Object.entries(totals)
     .filter(([name]) => !name.startsWith('__'))
     .reduce((s, [, v]) => s + (v.flowers || 0), 0);
@@ -118,7 +124,7 @@ async function renderKpiBanner(bounds = getDateRangeBounds(), preloadedSpentItem
   let grandSpentFlowers = 0;
   let totalSpentItems = 0;
   try {
-    const spentItems = preloadedSpentItems || (await loadSpentData(bounds));
+    const spentItems = preloadedSpentItems || computeSpentItemsSync(bounds);
     grandSpentFlowers = spentItems.reduce((s, v) => s + (v.flowers || 0), 0);
     totalSpentItems = spentItems.reduce((s, v) => s + (v.qty || 0), 0);
   } catch (_) {}
@@ -218,13 +224,30 @@ function renderTimeRangeControls() {
   document.getElementById('dash-page-next')?.addEventListener('click', () => navigatePeriod(-1));
 }
 
+const ACTIVE_RANGE_CLS = ['bg-amber-500', 'text-stone-950', 'dark:bg-amber-400', 'dark:text-slate-950', 'border-2', 'border-amber-600', 'dark:border-amber-300', 'shadow-xs', 'font-bold'];
+const INACTIVE_RANGE_CLS = ['text-sfl-woodLight', 'hover:text-sfl-dirt', 'dark:text-slate-400', 'dark:hover:text-amber-200', 'font-semibold'];
+
 function updateDateNavigationUI() {
   const bounds = getDateRangeBounds(activeTimeRange, activeTimeOffset);
   const dateLabel = document.getElementById('dash-date-label');
   if (dateLabel) dateLabel.textContent = bounds.label;
+  const prevBtn = document.getElementById('dash-page-prev');
+  if (prevBtn) prevBtn.title = `Previous ${activeTimeRange}`;
   const nextBtn = document.getElementById('dash-page-next');
   if (nextBtn) {
     nextBtn.disabled = (activeTimeOffset === 0);
+    nextBtn.title = `Next ${activeTimeRange}`;
+  }
+  for (const r of ['day', 'week', 'month']) {
+    const btn = document.getElementById(`dash-range-btn-${r}`);
+    if (!btn) continue;
+    if (r === activeTimeRange) {
+      btn.classList.remove(...INACTIVE_RANGE_CLS);
+      btn.classList.add(...ACTIVE_RANGE_CLS);
+    } else {
+      btn.classList.remove(...ACTIVE_RANGE_CLS);
+      btn.classList.add(...INACTIVE_RANGE_CLS);
+    }
   }
 }
 
@@ -233,7 +256,7 @@ function switchTimeRange(newRange) {
   if (activeTimeRange === newRange && activeTimeOffset === defaultOffset) return;
   activeTimeRange = newRange;
   activeTimeOffset = defaultOffset; // Reset offset: yesterday for day, 0 for week/month
-  renderTimeRangeControls();
+  updateDateNavigationUI();
   populateSections();
 }
 
@@ -298,40 +321,51 @@ function renderTemplate() {
 
 let activeRenderId = 0;
 
+function setSyncIconSpinning(spinning) {
+  const icon = document.getElementById('dashboard-refresh-icon');
+  if (!icon) return;
+  if (spinning) icon.classList.add('animate-spin');
+  else icon.classList.remove('animate-spin');
+}
+
+function renderActiveRangeSync(bounds) {
+  const earnedTotals = computeEarnedTotalsSync(bounds);
+  const spentItems = computeSpentItemsSync(bounds);
+  renderKpiBanner(bounds, spentItems, earnedTotals);
+  renderEarnedSection(document.getElementById('dash-earned-mount'), bounds, earnedTotals);
+  renderSpentSection(document.getElementById('dash-spent-mount'), bounds, spentItems);
+}
+
 export async function populateSections(boundsInput = null, force = false) {
   const renderId = ++activeRenderId;
   const bounds = boundsInput || getDateRangeBounds(activeTimeRange, activeTimeOffset);
 
-  const container = document.getElementById('dashboard-section');
-  if (container) {
-    container.classList.add('transition-opacity', 'duration-150');
-    container.classList.add('opacity-80');
+  if (force) {
+    setSyncIconSpinning(true);
+    try {
+      await hydrateDashboardStore({ force: true });
+      if (renderId !== activeRenderId) return;
+      const freshBounds = boundsInput || getDateRangeBounds(activeTimeRange, activeTimeOffset);
+      renderActiveRangeSync(freshBounds);
+    } finally {
+      if (renderId === activeRenderId) setSyncIconSpinning(false);
+    }
+    return;
   }
 
-  try {
-    // 0. Ensure daily snapshots exist in localStorage if this is first load
-    const localSnapshots = localStorage.getItem('sfl_daily_snapshots');
-    if ((!localSnapshots || localSnapshots === '[]') && typeof window.loadCloudYieldHistory === 'function') {
-      try { await window.loadCloudYieldHistory(force); } catch (_) {}
-    }
+  // Phase 1: Instant 0ms synchronous paint directly from RAM store (zero network, zero dimming)
+  renderActiveRangeSync(bounds);
 
-    // 1. Fetch spent items and earned totals in parallel (hits in-memory RAM cache in 0ms if already cached)
-    const [spentItems, earnedTotals] = await Promise.all([
-      loadSpentData(bounds, force),
-      loadEarnedTotals(bounds)
-    ]);
-
-    // If another date navigation occurred while waiting, drop this stale render
-    if (renderId !== activeRenderId) return;
-
-    // 2. Coordinated single-pass render across all sections in one frame
-    renderKpiBanner(bounds, spentItems, earnedTotals);
-    renderEarnedSection(document.getElementById('dash-earned-mount'), bounds, earnedTotals);
-    renderSpentSection(document.getElementById('dash-spent-mount'), bounds, spentItems);
-  } finally {
-    if (renderId === activeRenderId && container) {
-      container.classList.remove('opacity-80');
-      container.classList.add('opacity-100');
+  // Phase 2: If RAM store is not yet hydrated or TTL expired, hydrate ALL days/weeks/months/baselines/trades in parallel once
+  if (!isDashboardStoreFresh()) {
+    setSyncIconSpinning(true);
+    try {
+      await hydrateDashboardStore({ force: false });
+      if (renderId !== activeRenderId) return;
+      const latestBounds = boundsInput || getDateRangeBounds(activeTimeRange, activeTimeOffset);
+      renderActiveRangeSync(latestBounds);
+    } finally {
+      if (renderId === activeRenderId) setSyncIconSpinning(false);
     }
   }
 }
@@ -381,9 +415,16 @@ export async function mountDashboard() {
 
 if (typeof window !== 'undefined') {
   window.mountDashboard = mountDashboard;
-  window.refreshDashboardView = () => {
-    clearBaselineMemoryCache();
-    return populateSections(null, true).catch(err => console.error('Dashboard refresh failed:', err));
+  window.refreshDashboardView = (opts = {}) => {
+    // Tax / coin / gem / price edits only need a 0ms RAM recompute unless force=true
+    if (opts && opts.force) {
+      clearBaselineMemoryCache();
+      return populateSections(null, true).catch(err => console.error('Dashboard refresh failed:', err));
+    }
+    loadLocalSnapshotsIntoStore(true);
+    invalidateComputedCache();
+    renderActiveRangeSync(getDateRangeBounds(activeTimeRange, activeTimeOffset));
+    return Promise.resolve();
   };
   window.populateSections = populateSections;
 }
