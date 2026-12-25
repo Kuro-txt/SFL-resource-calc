@@ -65,7 +65,8 @@ export default async function handler(req, res) {
 
   if (req.method === 'OPTIONS') return res.status(200).end();
 
-  const isNamesOnly = req.query.names === 'true' || req.query.namesOnly === 'true';
+  const isNamesRoute = req.query.mode === 'names';
+  const isNamesOnly = isNamesRoute || req.query.names === 'true' || req.query.namesOnly === 'true';
   const isAllCatalog = req.query.all === 'true' || req.query.catalog === 'true';
   const collection = (req.query.collection || 'all').toLowerCase();
   const search = (req.query.search || req.query.q || '').trim();
@@ -73,11 +74,16 @@ export default async function handler(req, res) {
   // If user only requests names list, resolve immediately from static catalog
   if (isNamesOnly) {
     const format = (req.query.format || '').toLowerCase();
-    const isFlat = format === 'array' || format === 'flat' || req.query.flat === 'true' || !req.query.format;
+    const isFlat = format === 'array' || format === 'flat' || req.query.flat === 'true' || (!isNamesRoute && !req.query.format);
     const names = getNftNames({ collection, search });
     res.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800');
     if (isFlat) return res.status(200).json(names);
-    return res.status(200).json({ total: names.length, collection, names });
+    return res.status(200).json({
+      total: names.length,
+      collection,
+      ...(search ? { search } : {}),
+      names
+    });
   }
 
   const customKey = (req.query.apiKey || req.headers['x-api-key'] || process.env.SFL_API_KEY || process.env.COMMUNITY_API_KEY || '').trim();

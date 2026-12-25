@@ -1,5 +1,5 @@
-import { RAW_GLOBAL_TAX_ITEMS, CROP_FLOWER_PRICES, RESOURCE_FLOWER_FALLBACK_PRICES } from '../src/config/constants.js';
-import { RESOURCE_CATEGORIES } from '../src/panels/inventory/inventoryLogic.js';
+import { RAW_GLOBAL_TAX_ITEMS, CROP_FLOWER_PRICES, RESOURCE_FLOWER_FALLBACK_PRICES } from '../../src/config/constants.js';
+import { RESOURCE_CATEGORIES } from '../../src/panels/inventory/inventoryLogic.js';
 
 function getUnitPrice(cleanKey, p2p = {}) {
   const matchedKey = Object.keys(p2p).find(k => {

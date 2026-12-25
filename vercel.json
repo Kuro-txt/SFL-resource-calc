@@ -2,28 +2,40 @@
   "outputDirectory": ".",
   "rewrites": [
     {
+      "source": "/api/resource-prices",
+      "destination": "/api/prices?kind=resources"
+    },
+    {
+      "source": "/api/collectible-prices",
+      "destination": "/api/prices?kind=collectibles"
+    },
+    {
       "source": "/api/boost-prices",
-      "destination": "/api/collectible-prices?mode=boosts"
+      "destination": "/api/prices?kind=collectibles&mode=boosts"
     },
     {
       "source": "/api/boosts",
-      "destination": "/api/collectible-prices?mode=boosts"
+      "destination": "/api/prices?kind=collectibles&mode=boosts"
     },
     {
       "source": "/api/boost-items",
-      "destination": "/api/collectible-prices?mode=boosts"
+      "destination": "/api/prices?kind=collectibles&mode=boosts"
     },
     {
       "source": "/api/tradeable-boosts",
-      "destination": "/api/collectible-prices?mode=boosts"
+      "destination": "/api/prices?kind=collectibles&mode=boosts"
     },
     {
       "source": "/api/nfts",
       "destination": "/api/nft"
     },
     {
+      "source": "/api/nft-names",
+      "destination": "/api/nft?mode=names"
+    },
+    {
       "source": "/api/sft-names",
-      "destination": "/api/nft-names"
+      "destination": "/api/nft?mode=names"
     },
     {
       "source": "/api/weeklyYields",

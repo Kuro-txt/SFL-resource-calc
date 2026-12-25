@@ -1,7 +1,7 @@
-import { KNOWN_IDS, ITEM_IDS } from '../src/data/knownIds.js';
-import { getItemBoost } from '../src/data/itemBoosts.js';
-import { TRANSPARENT_BOOST_SPRITES } from '../src/data/transparentBoostSprites.js';
-import { RAW_GLOBAL_TAX_ITEMS } from '../src/config/constants.js';
+import { KNOWN_IDS, ITEM_IDS } from '../../src/data/knownIds.js';
+import { getItemBoost } from '../../src/data/itemBoosts.js';
+import { TRANSPARENT_BOOST_SPRITES } from '../../src/data/transparentBoostSprites.js';
+import { RAW_GLOBAL_TAX_ITEMS } from '../../src/config/constants.js';
 
 const FASTLY_RAW_BASE = 'https://raw.githubusercontent.com/sunflower-land/sunflower-land/main/';
 
