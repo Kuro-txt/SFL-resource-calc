@@ -185,9 +185,11 @@ export function mountPetsPanel() {
 
   if (effectiveFarmId && effectiveFarmId !== 'preview' && !isCloudPetLedgerFresh(effectiveFarmId)) {
     fetchCloudPetLedger(effectiveFarmId).then(events => {
-      if (events && events.length && !container.classList.contains('hidden')) {
+      if (events && events.length) {
         lastRenderedPetsSig = null;
-        renderEnergyLedger();
+        if (!container.classList.contains('hidden')) {
+          renderEnergyLedger();
+        }
       }
     });
   }

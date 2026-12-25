@@ -10,6 +10,7 @@ export let lastTradeFetchTime = 0;
 export let currentSflUsdRate = 0;
 let renderedTradeRef = null;
 let renderedTradeCount = -1;
+let renderedTaxRate = null;
 
 export async function fetchMarketplaceTrades(force = false) {
   const farmId = localStorage.getItem('sfl_farm_id') || document.getElementById('farm-id')?.value.trim();
@@ -25,13 +26,21 @@ export async function fetchMarketplaceTrades(force = false) {
   // Fast path: Reuse in-memory trades if fetched in the last 3 minutes and not forced
   if (!force && tradeHistoryData && (Date.now() - lastTradeFetchTime < 180000)) {
     const count = cloudArchivedCount || tradeHistoryData.trades?.length || 0;
-    const isDomWarm = renderedTradeRef === tradeHistoryData && renderedTradeCount === count && mountEl && mountEl.children.length > 0;
+    const taxRate = getCurrentGlobalTaxRate();
+    const isDomWarm = (
+      renderedTradeRef === tradeHistoryData &&
+      renderedTradeCount === count &&
+      renderedTaxRate === taxRate &&
+      mountEl &&
+      mountEl.children.length > 0
+    );
     if (!isDomWarm) {
       populateItemFilterDropdown();
       renderTradeSummaryMetrics(tradeHistoryData, window.farmData);
       renderCurrentView();
       renderedTradeRef = tradeHistoryData;
       renderedTradeCount = count;
+      renderedTaxRate = taxRate;
     }
     if (statusEl) statusEl.textContent = `✅ Synced & Archived (${count} Total)`;
     return { success: true, count, fromCache: true };
@@ -123,6 +132,7 @@ export async function fetchMarketplaceTrades(force = false) {
     renderTradeSummaryMetrics(tradeHistoryData, window.farmData);
     renderedTradeRef = tradeHistoryData;
     renderedTradeCount = cloudArchivedCount || tradeHistoryData.trades?.length || 0;
+    renderedTaxRate = globalTaxRate;
     renderCurrentView();
     if (statusEl) statusEl.textContent = `✅ Synced & Archived (${cloudArchivedCount || tradeHistoryData.trades?.length || 0} Total)`;
 

@@ -258,10 +258,25 @@ function indexTradesList(rawTrades, farmId) {
 
     const fulfilledAt = parseInt(t.fulfilledAt || 0, 10) || 0;
     const qty = parseFloat(t.quantity || 1) || 0;
-    const initId = (t.initiatedBy && typeof t.initiatedBy === 'object')
-      ? t.initiatedBy.id
-      : t.initiatedBy;
-    const isSeller = t.tradeType === 'sold' || (farmStr !== '' && String(initId || '') === farmStr);
+    const sellerId = String(t.seller?.id || t.seller || '').trim();
+    const buyerId = String(t.buyer?.id || t.buyer || '').trim();
+    const initId = String((t.initiatedBy && typeof t.initiatedBy === 'object') ? (t.initiatedBy.id ?? '') : (t.initiatedBy ?? '')).trim();
+    const fulfId = String((t.fulfilledBy && typeof t.fulfilledBy === 'object') ? (t.fulfilledBy.id ?? '') : (t.fulfilledBy ?? '')).trim();
+    const explicitType = String(t.tradeType || t.trade_type || '').toLowerCase().trim();
+    const isOffer = `${t.source || ''} ${t.type || ''} ${t.collection || ''}`.toLowerCase().includes('offer');
+
+    let isSeller = false;
+    if (farmStr !== '' && sellerId && sellerId === farmStr) {
+      isSeller = true;
+    } else if (farmStr !== '' && buyerId && buyerId === farmStr) {
+      isSeller = false;
+    } else if (explicitType === 'sold') {
+      isSeller = true;
+    } else if (explicitType === 'bought') {
+      isSeller = false;
+    } else if (farmStr !== '' && (initId || fulfId)) {
+      isSeller = isOffer ? (fulfId === farmStr) : (initId === farmStr);
+    }
 
     normalized.push({ clean, qty, fulfilledAt, isSeller });
   }
