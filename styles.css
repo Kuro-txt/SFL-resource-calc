@@ -148,27 +148,55 @@ input[type=number] {
 ======================================================== */
 
 .dark body {
-  background-color: #0b0f14;
-  background-image: radial-gradient(#151e28 15%, transparent 16%), radial-gradient(#151e28 15%, transparent 16%);
+  background-color: #070b12;
+  background-image:
+    radial-gradient(ellipse 65% 50% at 15% 8%, rgba(34, 211, 238, 0.12), transparent 60%),
+    radial-gradient(ellipse 60% 50% at 88% 92%, rgba(59, 130, 246, 0.12), transparent 60%),
+    radial-gradient(ellipse 50% 40% at 50% 45%, rgba(16, 185, 129, 0.045), transparent 70%),
+    radial-gradient(rgba(148, 163, 184, 0.09) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 28px 28px;
   color: #f0f6fc;
 }
 
+@media (min-width: 768px) {
+  .dark body {
+    background-attachment: fixed;
+  }
+}
+
 .dark .sfl-panel {
-  background-color: #121820;
-  border-color: #263242;
-  box-shadow: inset -4px -4px 0px #0a0e13, 0px 8px 0px #020406;
+  background-color: #0d131d;
+  border-color: rgba(56, 189, 248, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(125, 211, 252, 0.14),
+    inset -4px -4px 0px #070b12,
+    0 0 28px rgba(34, 211, 238, 0.08),
+    0 12px 24px rgba(0, 0, 0, 0.55);
   color: #f0f6fc;
 }
 
 .dark .sfl-input {
-  background-color: #0d1218;
-  border-color: #2b3848;
+  background-color: #090e16;
+  border-color: rgba(56, 189, 248, 0.22);
   color: #f0f6fc;
-  box-shadow: inset 2px 2px 0px #070a0e;
+  box-shadow: inset 2px 2px 0px #05080d;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.dark .sfl-input:focus {
+  outline: none;
+  border-color: rgba(34, 211, 238, 0.7);
+  box-shadow:
+    0 0 0 2px rgba(34, 211, 238, 0.18),
+    0 0 12px rgba(34, 211, 238, 0.18);
+}
+
+.dark #nav-tabs-bar {
+  border-color: rgba(56, 189, 248, 0.2) !important;
 }
 
 .dark select option {
-  background-color: #121820;
+  background-color: #0d131d;
   color: #f0f6fc;
 }
 
@@ -182,8 +210,9 @@ input[type=number] {
 .dark .bg-sfl-card\/50,
 .dark .bg-sfl-card\/40,
 .dark .bg-sfl-card\/30 {
-  background-color: #171f2a !important;
-  border-color: #263445 !important;
+  background-color: #121a27 !important;
+  border-color: rgba(56, 189, 248, 0.15) !important;
+  box-shadow: inset 0 1px 0 rgba(125, 211, 252, 0.05);
   color: #f0f6fc;
 }
 
@@ -296,7 +325,7 @@ input[type=number] {
 }
 
 .dark tbody tr:hover {
-  background-color: rgba(38, 50, 66, 0.6) !important;
+  background-color: rgba(34, 211, 238, 0.06) !important;
 }
 
 /* CALENDAR DAILY CARDS & TIMELINES */
@@ -519,6 +548,9 @@ input[type=number] {
 .dark .item-chip-btn {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
+.dark .item-chip-btn:hover {
+  box-shadow: 0 0 10px rgba(34, 211, 238, 0.22);
+}
 
 .series-group circle:hover {
   r: 5.5px;
@@ -567,9 +599,12 @@ input[type=number] {
 }
 
 .dark .sfl-nav-pill {
-  background-color: #2b3848;
-  border-color: #3b4d63;
-  box-shadow: 0 4px 10px -2px rgba(0, 0, 0, 0.45);
+  background: linear-gradient(135deg, #0e7490, #1d4ed8);
+  border-color: rgba(34, 211, 238, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(165, 243, 252, 0.35),
+    0 0 14px rgba(34, 211, 238, 0.30),
+    0 4px 10px -2px rgba(0, 0, 0, 0.5);
 }
 
 .sfl-nav-pill.sfl-pill-instant {
