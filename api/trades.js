@@ -76,7 +76,7 @@ function getTiDBPool() {
       });
     } else {
       pool = mysql.createPool({
-        uri: config.cleanUrl,
+        uri: config.uri,
         database: db,
         ssl: { rejectUnauthorized: false }
       });

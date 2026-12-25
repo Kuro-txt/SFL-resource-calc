@@ -371,7 +371,8 @@ export const ApiService = {
           body: JSON.stringify(payload)
         });
         const text = await response.text();
-        if (text.trim().startsWith('<')) continue;
+        const ct = response.headers.get('content-type') || '';
+        if (!ct.includes('application/json') || text.trim().startsWith('<')) continue;
         const data = JSON.parse(text);
         if (response.ok) {
           clientCache.delete(`api_cloud_trades_${cleanFarmId}`);
@@ -404,7 +405,8 @@ export const ApiService = {
         try {
           const response = await fetch(url);
           const text = await response.text();
-          if (text.trim().startsWith('<')) continue;
+          const ct = response.headers.get('content-type') || '';
+          if (!ct.includes('application/json') || text.trim().startsWith('<')) continue;
           const data = JSON.parse(text);
           if (response.ok && data.success) {
             setCached(cacheKey, data);
