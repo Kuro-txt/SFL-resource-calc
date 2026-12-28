@@ -130,7 +130,7 @@ export function renderPetsTemplate() {
               <span>⚡</span> Diet Cost & Energy Ledger
             </h4>
             <p class="text-[10px] text-sfl-woodLight dark:text-slate-400 font-medium">
-              Synced with TiDB Cloud and cached in your browser. Tracks energy gained vs SFL spent over time.
+              Synced with the cloud and cached in your browser. Tracks energy gained vs SFL spent over time.
             </p>
           </div>
 
@@ -271,7 +271,7 @@ export function renderPetsOptInGate() {
         <!-- SYNC / OPT-IN NOTE -->
         <div class="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 p-2.5 rounded-xl text-left flex items-start gap-2 text-[11px] text-emerald-800 dark:text-emerald-200">
           <span class="text-base shrink-0">☁️</span>
-          <span><strong>Cloud-Synced & Opt-In:</strong> Feeding history is cached in your browser and synced with TiDB Cloud so your ledger persists across devices. You can clear history or opt out at any time.</span>
+          <span><strong>Cloud-Synced & Opt-In:</strong> Feeding history is cached in your browser and synced to the cloud so your ledger persists across devices. You can clear history or opt out at any time.</span>
         </div>
 
         <!-- OPT-IN ACTION BUTTON -->
