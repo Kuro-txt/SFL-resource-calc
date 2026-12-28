@@ -165,7 +165,7 @@ export function renderCurrentView() {
   const farmId = String(tradeHistoryData.id || localStorage.getItem('sfl_farm_id') || '').trim();
 
   if (currentView === 'trades') {
-    if (titleEl) titleEl.textContent = "📜 Completed Trade Ledger (Archived in TiDB Cloud)";
+    if (titleEl) titleEl.textContent = "📜 Completed Trade Ledger (Cloud Archive)";
     if (searchContainer) searchContainer.classList.remove('hidden');
     renderTradesTableView(mountEl, farmId);
   } else if (currentView === 'items') {

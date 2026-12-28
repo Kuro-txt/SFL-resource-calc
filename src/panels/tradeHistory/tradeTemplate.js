@@ -268,7 +268,7 @@ export function renderTradeHistoryTemplate() {
       <!-- MAIN DATA CONTAINER -->
       <div class="bg-white/80 dark:bg-amber-950/40 border-2 border-sfl-cardBorder dark:border-amber-700/60 rounded-xl overflow-hidden shadow-sm">
         <div class="bg-sfl-wood text-amber-200 px-4 py-2 text-xs font-bold uppercase tracking-wider border-b-2 border-sfl-dirt flex flex-wrap justify-between items-center gap-2">
-          <span id="trade-table-title">📜 Completed Trade Ledger (Archived in TiDB Cloud)</span>
+          <span id="trade-table-title">📜 Completed Trade Ledger (Cloud Archive)</span>
           
           <div class="flex items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-end">
             <div id="trade-search-container" class="relative flex-1 sm:w-64">
@@ -298,7 +298,7 @@ export function renderTradeHistoryTemplate() {
             <tbody id="trade-history-body" class="divide-y divide-sfl-cardBorder/40 font-medium">
               <tr>
                 <td colspan="7" class="px-4 py-8 text-center text-sfl-woodLight italic">
-                  Click 'Refresh Profile' or 'Sync Farm' to load live marketplace activity & archive to TiDB Cloud.
+                  Click 'Refresh Profile' or 'Sync Farm' to load live marketplace activity & archive to the cloud.
                 </td>
               </tr>
             </tbody>

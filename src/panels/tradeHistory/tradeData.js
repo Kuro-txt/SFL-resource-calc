@@ -46,7 +46,7 @@ export async function fetchMarketplaceTrades(force = false) {
     return { success: true, count, fromCache: true };
   }
 
-  if (statusEl) statusEl.textContent = "⏳ Syncing marketplace & TiDB Cloud...";
+  if (statusEl) statusEl.textContent = "⏳ Syncing marketplace & cloud archive...";
 
   try {
     const [data, exchange, cloudRes] = await Promise.all([

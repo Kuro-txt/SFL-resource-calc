@@ -291,7 +291,7 @@ function bindAuthEventListeners() {
     const password = document.getElementById('auth-password')?.value.trim();
 
     if (!window.supabaseClient) await initSupabaseClient();
-    if (!window.supabaseClient) return alert("❌ Supabase client is not initialized.");
+    if (!window.supabaseClient) return alert("❌ Authentication service is not initialized.");
     if (!email || !password) return alert("⚠️ Please enter email and password.");
 
     const { data, error } = await window.supabaseClient.auth.signInWithPassword({ email, password });
@@ -309,7 +309,7 @@ function bindAuthEventListeners() {
     const farmId = document.getElementById('farm-id')?.value.trim();
 
     if (!window.supabaseClient) await initSupabaseClient();
-    if (!window.supabaseClient) return alert("❌ Supabase client is not initialized.");
+    if (!window.supabaseClient) return alert("❌ Authentication service is not initialized.");
     if (!email || !password) return alert("⚠️ Please enter email and password.");
     if (password.length < 6) return alert("⚠️ Password must be at least 6 characters.");
     if (!farmId) return alert("⚠️ Please enter your Farm ID below first!");

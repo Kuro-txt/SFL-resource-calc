@@ -419,7 +419,7 @@ function bindWelcomeGateEvents() {
     }
 
     if (!client) {
-      return showGateAlert("Connecting to Supabase... Please try again in a moment.", "error");
+      return showGateAlert("Connecting to authentication service... Please try again in a moment.", "error");
     }
 
     if (!username) {
