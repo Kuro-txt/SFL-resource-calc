@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Sun-Flux | SFL Resource Calculator</title>
   <link rel="icon" type="image/x-icon" href="./assets/flower.webp">
-  <link href="https://fonts.googleapis.com/css2?family=VT323&family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=VT323&family=Fredoka:wght@400;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -18,17 +18,18 @@
           fontFamily: {
             pixel: ['"VT323"', 'monospace'],
             game: ['"Fredoka"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
           },
           colors: {
             sfl: {
               green: '#3e8914',
               dirt: '#2b1e17',
-              wood: '#633d1f',
-              woodLight: '#8a5832',
-              card: '#ede0c8',
-              cardBorder: '#b89468',
+              wood: '#5C4033',
+              woodLight: '#8B5A2B',
+              card: '#FFF8DC',
+              cardBorder: '#D2B48C',
               gold: '#f2a900',
-              accent: '#e76f51'
+              accent: '#E67E22'
             }
           }
         }
@@ -58,7 +59,7 @@
     .sfl-pre-authed #main-app-container { display: block !important; }
   </style>
 
-  <link rel="stylesheet" href="styles.css?v=2.6.8">
+  <link rel="stylesheet" href="styles.css?v=2.6.9">
 </head>
 <body class="font-game text-sfl-dirt min-h-screen p-2 sm:p-8 flex items-start justify-center transition-colors duration-200">
 

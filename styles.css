@@ -1,43 +1,57 @@
 /* --- SFL CALCULATOR THEME & CUSTOM STYLES --- */
 
 body {
-  background-color: #2f5c43;
+  font-family: 'Fredoka', sans-serif;
+  background-color: #3b5323;
   background-image:
-    radial-gradient(ellipse 68% 52% at 12% 8%, rgba(253, 224, 71, 0.22), transparent 58%),
-    radial-gradient(ellipse 64% 52% at 88% 88%, rgba(52, 211, 153, 0.22), transparent 58%),
-    radial-gradient(ellipse 52% 40% at 50% 45%, rgba(251, 146, 60, 0.12), transparent 65%),
-    radial-gradient(rgba(255, 250, 235, 0.10) 1px, transparent 1px),
-    linear-gradient(155deg, #274f3b 0%, #376846 48%, #476c3f 100%);
-  background-size: 100% 100%, 100% 100%, 100% 100%, 34px 34px, 100% 100%;
+    radial-gradient(#4d6b2c 2px, transparent 2px),
+    radial-gradient(#2d401a 2px, transparent 2px);
+  background-size: 24px 24px;
+  background-position: 0 0, 12px 12px;
+}
+
+.font-mono,
+code,
+pre {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Cozy wood-brown header banner (Light Mode) */
+html:not(.dark) .sfl-header-banner {
+  background: linear-gradient(180deg, #8B5A2B 0%, #5C4033 100%) !important;
+  border: 3px solid #3E2723 !important;
+  box-shadow: 0 5px 0 #271813 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html:not(.dark) .sfl-header-title {
+  color: #FFF8DC !important;
+  text-shadow: 0 2px 0 #271813;
 }
 
 .sfl-panel {
-  background-color: rgba(250, 241, 226, 0.80);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  border: 4px solid #7d4a25;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 252, 240, 0.88),
-    inset -4px -4px 0px rgba(209, 178, 134, 0.55),
-    0 12px 30px rgba(24, 42, 24, 0.30);
+  background-color: #FDF5E6;
+  border: 4px solid #8B5A2B;
+  box-shadow: 0 6px 0 #5C4033;
 }
 
 .sfl-input {
-  background-color: rgba(254, 250, 241, 0.88);
-  border: 3px solid #a06636;
-  box-shadow: inset 2px 2px 0px rgba(214, 189, 152, 0.45);
-  color: #2b1e17;
+  background-color: #FFF8DC;
+  border: 3px solid #8B5A2B;
+  box-shadow: inset 2px 2px 0px rgba(210, 180, 140, 0.55);
+  color: #3E2723;
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
 .sfl-input:focus {
   outline: none;
-  border-color: #d97706;
-  box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.22);
+  border-color: #E67E22;
+  box-shadow: 0 0 0 2px rgba(230, 126, 34, 0.25);
 }
 
 /* ========================================================
-   SUNLIT IVORY & TERRACOTTA LIGHT MODE (FRESH, NO GLARE)
+   COZY SUNFLOWER LAND LIGHT MODE
 ======================================================== */
 
 html:not(.dark) .bg-white,
@@ -46,7 +60,7 @@ html:not(.dark) .bg-white\/90,
 html:not(.dark) .bg-white\/80,
 html:not(.dark) .bg-white\/70,
 html:not(.dark) .bg-white\/60 {
-  background-color: rgba(253, 248, 238, 0.78) !important;
+  background-color: #FFF8DC !important;
 }
 
 html:not(.dark) .bg-sfl-card,
@@ -58,9 +72,8 @@ html:not(.dark) .bg-sfl-card\/60,
 html:not(.dark) .bg-sfl-card\/50,
 html:not(.dark) .bg-sfl-card\/40,
 html:not(.dark) .bg-sfl-card\/30 {
-  background-color: rgba(249, 239, 220, 0.76) !important;
-  border-color: rgba(186, 134, 78, 0.45) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 253, 246, 0.7);
+  background-color: #FFF8DC !important;
+  border-color: #D2B48C !important;
 }
 
 html:not(.dark) .bg-amber-50,
@@ -70,7 +83,7 @@ html:not(.dark) .bg-amber-50\/70,
 html:not(.dark) .bg-amber-50\/60,
 html:not(.dark) .bg-amber-50\/50,
 html:not(.dark) .bg-amber-50\/40 {
-  background-color: rgba(252, 240, 214, 0.74) !important;
+  background-color: #FFF8DC !important;
 }
 
 html:not(.dark) .bg-amber-100,
@@ -79,7 +92,8 @@ html:not(.dark) .bg-amber-100\/80,
 html:not(.dark) .bg-amber-100\/70,
 html:not(.dark) .bg-amber-100\/60,
 html:not(.dark) .bg-amber-100\/50 {
-  background-color: rgba(246, 226, 190, 0.78) !important;
+  background: linear-gradient(180deg, #FFF8DC 0%, #F7E2A8 100%) !important;
+  border-color: #E67E22 !important;
 }
 
 html:not(.dark) .bg-amber-200,
@@ -88,56 +102,91 @@ html:not(.dark) .bg-amber-200\/80,
 html:not(.dark) .bg-amber-200\/60,
 html:not(.dark) .bg-amber-200\/50,
 html:not(.dark) .bg-amber-200\/40 {
-  background-color: rgba(238, 208, 156, 0.85) !important;
+  background: linear-gradient(180deg, #FDF2CC 0%, #F3CF7A 100%) !important;
+  border-color: #E67E22 !important;
 }
 
-/* Fresh soft pastel KPI & badge tints in Light Mode */
+/* Soft tinted KPI & badge backgrounds in Light Mode */
 html:not(.dark) .bg-emerald-50,
 html:not(.dark) .bg-green-50 {
-  background-color: rgba(217, 240, 223, 0.82) !important;
+  background-color: #e4f2d8 !important;
 }
 
 html:not(.dark) .bg-orange-50 {
-  background-color: rgba(250, 224, 200, 0.82) !important;
+  background-color: #fce8cf !important;
 }
 
 html:not(.dark) .bg-blue-50 {
-  background-color: rgba(216, 232, 248, 0.82) !important;
+  background-color: #e1edf6 !important;
 }
 
 html:not(.dark) .bg-red-50 {
-  background-color: rgba(246, 220, 216, 0.82) !important;
+  background-color: #f8ded9 !important;
 }
 
 html:not(.dark) .bg-purple-50 {
-  background-color: rgba(230, 220, 245, 0.82) !important;
+  background-color: #ebe2f6 !important;
 }
 
 html:not(.dark) .bg-slate-50,
 html:not(.dark) .bg-gray-50 {
-  background-color: rgba(238, 232, 220, 0.8) !important;
+  background-color: #f5eed9 !important;
+}
+
+/* Dashed tan dividers */
+html:not(.dark) .border-b,
+html:not(.dark) .border-b-2,
+html:not(.dark) .border-t,
+html:not(.dark) .border-t-2,
+html:not(.dark) .divide-y > :not([hidden]) ~ :not([hidden]) {
+  border-style: dashed;
+  border-color: #D2B48C;
 }
 
 /* Subtle warm hover feedback on table rows */
 html:not(.dark) tbody tr:hover {
-  background-color: rgba(217, 119, 6, 0.08) !important;
+  background-color: rgba(230, 126, 34, 0.10) !important;
 }
 
-/* Crisp terracotta-amber active tab pill & divider */
+/* Cozy cream-to-gold tab buttons with orange border & wood-brown active pill */
 html:not(.dark) #nav-tabs-bar {
-  border-color: rgba(180, 118, 56, 0.35) !important;
+  border-bottom: 2px dashed #D2B48C !important;
+}
+
+html:not(.dark) #nav-tabs-bar button:not(.text-amber-200) {
+  background: linear-gradient(180deg, #FFF8DC 0%, #F5D78E 100%) !important;
+  border: 2px solid #E67E22 !important;
+  color: #5C4033 !important;
+}
+
+html:not(.dark) #nav-tabs-bar button:not(.text-amber-200):hover {
+  background: linear-gradient(180deg, #FFFDF0 0%, #F2C963 100%) !important;
 }
 
 html:not(.dark) #nav-tabs-bar .sfl-nav-pill {
-  background: linear-gradient(135deg, #d97706, #c2410c);
-  border-color: #7c2d12;
-  box-shadow:
-    inset 0 1px 0 rgba(254, 243, 199, 0.45),
-    0 4px 12px rgba(217, 119, 6, 0.28);
+  background: linear-gradient(180deg, #8B5A2B 0%, #5C4033 100%);
+  border: 2px solid #3E2723;
+  box-shadow: 0 3px 0 #271813;
 }
 
 html:not(.dark) #nav-tabs-bar button.text-amber-200 {
-  color: #fffbeb !important;
+  color: #FFF8DC !important;
+}
+
+/* Cream-to-gold buttons with orange borders */
+html:not(.dark) #guide-toggle-btn,
+html:not(.dark) #theme-toggle-btn,
+html:not(.dark) #dashboard-refresh-btn {
+  background: linear-gradient(180deg, #FFF8DC 0%, #F5D78E 100%) !important;
+  border: 2px solid #E67E22 !important;
+  color: #3E2723 !important;
+  box-shadow: 0 2px 0 rgba(92, 64, 51, 0.35);
+}
+
+html:not(.dark) #guide-toggle-btn:hover,
+html:not(.dark) #theme-toggle-btn:hover,
+html:not(.dark) #dashboard-refresh-btn:hover {
+  background: linear-gradient(180deg, #FFFDF0 0%, #F2C963 100%) !important;
 }
 
 .sfl-btn {
@@ -710,7 +759,7 @@ html:not(.dark) #wishlist-search-menu {
 
   /* Avoid heavy full-panel blur on budget mobile GPUs while keeping subtle translucency */
   .sfl-panel {
-    background-color: rgba(250, 241, 226, 0.90);
+    background-color: #FDF5E6;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
