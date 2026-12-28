@@ -8,6 +8,7 @@ import {
   FETCHED_RESOURCE_FALLBACK_PRICES,
   NON_REQUESTED_FOODS,
   TIER_BASE_ENERGY,
+  PET_FOOD_REBALANCE_AT_MS,
   WALRUS_ONESIE_ENERGY_BOOST,
   PET_FOOD_DIFFICULTY_TIERS,
   PET_AURA_MULTIPLIERS
@@ -178,16 +179,21 @@ export function getEnergyBonusPerFood(level) {
 /**
  * Resolves difficulty tier and base energy for any food dish
  */
-export function getFoodTierAndEnergy(foodName, slotIndex = 0) {
+export function getFoodTierAndEnergy(foodName, slotIndex = 0, fedAt = null) {
+  const useLegacyFlat = (typeof fedAt === 'number' && fedAt > 0 && fedAt < PET_FOOD_REBALANCE_AT_MS)
+    || (typeof fedAt === 'string' && fedAt.trim() !== '' && Number(fedAt) > 0 && Number(fedAt) < PET_FOOD_REBALANCE_AT_MS);
+
+  const resolve = (entry) => (useLegacyFlat ? { tier: entry.tier, baseEnergy: TIER_BASE_ENERGY[entry.tier] ?? entry.baseEnergy } : entry);
+
   if (foodName) {
     const rawLower = String(foodName).toLowerCase().trim();
     if (PET_FOOD_DIFFICULTY_TIERS[rawLower]) {
-      return PET_FOOD_DIFFICULTY_TIERS[rawLower];
+      return resolve(PET_FOOD_DIFFICULTY_TIERS[rawLower]);
     }
     const cleanNoSpace = rawLower.replace(/[^a-z0-9]/g, '');
     for (const [key, val] of Object.entries(PET_FOOD_DIFFICULTY_TIERS)) {
       if (key.replace(/[^a-z0-9]/g, '') === cleanNoSpace) {
-        return val;
+        return resolve(val);
       }
     }
   }
@@ -362,7 +368,7 @@ export function checkFoodAvailability(requests, inventory = {}, petLevel = 1, au
     const requiredLevel = getSlotRequiredLevel(slotIdx, Boolean(isNft));
     const isUnlocked = petLevel >= requiredLevel;
 
-    // Energy calculation: (Base Tier Energy [20/100/300] * Aura Multiplier) + Level Bonus + Walrus Onesie
+    // Energy calculation: (Per-food Base Energy * Aura Multiplier) + Level Bonus + Walrus Onesie
     const { tier, baseEnergy } = getFoodTierAndEnergy(foodName, slotIdx);
     const baseWithAura = Math.round(baseEnergy * aura);
     const totalEnergy = baseWithAura + energyBonus + walrusBonus;
@@ -808,7 +814,7 @@ export function enrichLedgerEntry(entry, farmData = null, livePets = null) {
   entry.foodsFed.forEach((foodName, idx) => {
     const slotIdx = Array.isArray(matchedPet?.requests?.food) ? matchedPet.requests.food.indexOf(foodName) : idx;
     const effectiveSlotIdx = slotIdx >= 0 ? slotIdx : idx;
-    const { baseEnergy } = getFoodTierAndEnergy(foodName, effectiveSlotIdx);
+    const { baseEnergy } = getFoodTierAndEnergy(foodName, effectiveSlotIdx, entry.fedAt);
     const baseWithAura = Math.round(baseEnergy * auraMultiplier);
     totalEnergyGained += (baseWithAura + energyBonus + walrusBonus);
 

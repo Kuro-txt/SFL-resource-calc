@@ -241,7 +241,7 @@ function ingestLivePetFeedData(farmData) {
         costSfl += getFoodPrice(foodName);
         const slotIdx = Array.isArray(requests.food) ? requests.food.indexOf(foodName) : fIdx;
         const effectiveSlotIdx = slotIdx >= 0 ? slotIdx : fIdx;
-        const { baseEnergy } = getFoodTierAndEnergy(foodName, effectiveSlotIdx);
+        const { baseEnergy } = getFoodTierAndEnergy(foodName, effectiveSlotIdx, requests.fedAt);
         const baseWithAura = Math.round(baseEnergy * auraMultiplier);
         totalEnergyGained += (baseWithAura + energyBonus + walrusBonus);
       });

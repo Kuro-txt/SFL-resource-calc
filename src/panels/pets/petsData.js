@@ -290,14 +290,17 @@ export const FETCHED_RESOURCE_FALLBACK_PRICES = {
   "Moonfur": 3.170
 };
 
-// Base Energy provided by difficulty tier
+// Base Energy average per difficulty tier (legacy flat values before Dec 18, 2026 UTC)
 export const TIER_BASE_ENERGY = {
   Easy: 20,
   Medium: 100,
   Hard: 300
 };
 
-// Official Pet Aura Multipliers (multiplies base energy: Easy 20, Medium 100, Hard 300)
+// Public launch timestamp for sunflower-land PR #8196 (PET_FOOD_REBALANCE)
+export const PET_FOOD_REBALANCE_AT_MS = Date.UTC(2026, 11, 18);
+
+// Official Pet Aura Multipliers (multiplies per-food base energy)
 export const PET_AURA_MULTIPLIERS = {
   none: { key: "none", label: "No Aura", multiplier: 1.0, shortLabel: "1x" },
   common: { key: "common", label: "Common", multiplier: 1.5, shortLabel: "1.5x" },
@@ -308,80 +311,85 @@ export const PET_AURA_MULTIPLIERS = {
 // Walrus Onesie wearable boost (+5 Energy to all pet food requests)
 export const WALRUS_ONESIE_ENERGY_BOOST = 5;
 
-// Official Pet Food Difficulty Tiers (from sfl.world/info/pets)
+// Official Pet Food Difficulty Tiers & Per-Food Base Energy/XP
+// Updated for sunflower-land PR #8196 (live Dec 18, 2026 00:00 UTC)
+// Tier averages remain Easy 20 (sum 280), Medium 100 (sum 2,600), Hard 300 (sum 8,100)
 export const PET_FOOD_DIFFICULTY_TIERS = {
-  // Easy Requests (Base: 20 Energy)
-  "mashed potato": { tier: "Easy", baseEnergy: 20 },
-  "rhubarb tart": { tier: "Easy", baseEnergy: 20 },
-  "pumpkin soup": { tier: "Easy", baseEnergy: 20 },
-  "reindeer carrot": { tier: "Easy", baseEnergy: 20 },
+  // Easy Requests (14 foods, Range: 10-30, Avg: 20)
+  "mashed potato": { tier: "Easy", baseEnergy: 10 },
+  "rhubarb tart": { tier: "Easy", baseEnergy: 10 },
+  "pumpkin soup": { tier: "Easy", baseEnergy: 10 },
+  "reindeer carrot": { tier: "Easy", baseEnergy: 15 },
   "bumpkin broth": { tier: "Easy", baseEnergy: 20 },
-  "popcorn": { tier: "Easy", baseEnergy: 20 },
-  "sunflower crunch": { tier: "Easy", baseEnergy: 20 },
-  "roast veggies": { tier: "Easy", baseEnergy: 20 },
-  "club sandwich": { tier: "Easy", baseEnergy: 20 },
-  "fruit salad": { tier: "Easy", baseEnergy: 20 },
-  "cheese": { tier: "Easy", baseEnergy: 20 },
+  "popcorn": { tier: "Easy", baseEnergy: 30 },
+  "sunflower crunch": { tier: "Easy", baseEnergy: 15 },
+  "roast veggies": { tier: "Easy", baseEnergy: 25 },
+  "club sandwich": { tier: "Easy", baseEnergy: 25 },
+  "fruit salad": { tier: "Easy", baseEnergy: 30 },
+  "cheese": { tier: "Easy", baseEnergy: 10 },
   "quick juice": { tier: "Easy", baseEnergy: 20 },
-  "carrot juice": { tier: "Easy", baseEnergy: 20 },
-  "purple smoothie": { tier: "Easy", baseEnergy: 20 },
+  "carrot juice": { tier: "Easy", baseEnergy: 30 },
+  "purple smoothie": { tier: "Easy", baseEnergy: 30 },
 
-  // Medium Requests (Base: 100 Energy)
-  "boiled eggs": { tier: "Medium", baseEnergy: 100 },
-  "boiled egg": { tier: "Medium", baseEnergy: 100 },
-  "cabbers n mash": { tier: "Medium", baseEnergy: 100 },
-  "fried tofu": { tier: "Medium", baseEnergy: 100 },
-  "kale stew": { tier: "Medium", baseEnergy: 100 },
-  "cauliflower burger": { tier: "Medium", baseEnergy: 100 },
-  "bumpkin salad": { tier: "Medium", baseEnergy: 100 },
-  "goblin's treat": { tier: "Medium", baseEnergy: 100 },
-  "goblins treat": { tier: "Medium", baseEnergy: 100 },
-  "pancakes": { tier: "Medium", baseEnergy: 100 },
-  "pancake": { tier: "Medium", baseEnergy: 100 },
-  "bumpkin ganoush": { tier: "Medium", baseEnergy: 100 },
-  "tofu scramble": { tier: "Medium", baseEnergy: 100 },
-  "sunflower cake": { tier: "Medium", baseEnergy: 100 },
-  "cornbread": { tier: "Medium", baseEnergy: 100 },
-  "pumpkin cake": { tier: "Medium", baseEnergy: 100 },
-  "potato cake": { tier: "Medium", baseEnergy: 100 },
-  "apple pie": { tier: "Medium", baseEnergy: 100 },
-  "orange cake": { tier: "Medium", baseEnergy: 100 },
-  "carrot cake": { tier: "Medium", baseEnergy: 100 },
-  "fermented carrots": { tier: "Medium", baseEnergy: 100 },
-  "fermented carrot": { tier: "Medium", baseEnergy: 100 },
-  "blueberry jam": { tier: "Medium", baseEnergy: 100 },
-  "sauerkraut": { tier: "Medium", baseEnergy: 100 },
-  "fancy fries": { tier: "Medium", baseEnergy: 100 },
-  "orange juice": { tier: "Medium", baseEnergy: 100 },
-  "apple juice": { tier: "Medium", baseEnergy: 100 },
-  "power smoothie": { tier: "Medium", baseEnergy: 100 },
-  "bumpkin detox": { tier: "Medium", baseEnergy: 100 },
-  "sour shake": { tier: "Medium", baseEnergy: 100 },
+  // Medium Requests (26 foods, Range: 50-135, Avg: 100)
+  "boiled eggs": { tier: "Medium", baseEnergy: 50 },
+  "boiled egg": { tier: "Medium", baseEnergy: 50 },
+  "cabbers n mash": { tier: "Medium", baseEnergy: 65 },
+  "fried tofu": { tier: "Medium", baseEnergy: 85 },
+  "kale stew": { tier: "Medium", baseEnergy: 85 },
+  "cauliflower burger": { tier: "Medium", baseEnergy: 65 },
+  "bumpkin salad": { tier: "Medium", baseEnergy: 70 },
+  "goblin's treat": { tier: "Medium", baseEnergy: 95 },
+  "goblins treat": { tier: "Medium", baseEnergy: 95 },
+  "pancakes": { tier: "Medium", baseEnergy: 135 },
+  "pancake": { tier: "Medium", baseEnergy: 135 },
+  "bumpkin ganoush": { tier: "Medium", baseEnergy: 135 },
+  "tofu scramble": { tier: "Medium", baseEnergy: 130 },
+  "sunflower cake": { tier: "Medium", baseEnergy: 95 },
+  "cornbread": { tier: "Medium", baseEnergy: 105 },
+  "pumpkin cake": { tier: "Medium", baseEnergy: 105 },
+  "potato cake": { tier: "Medium", baseEnergy: 105 },
+  "apple pie": { tier: "Medium", baseEnergy: 110 },
+  "orange cake": { tier: "Medium", baseEnergy: 115 },
+  "carrot cake": { tier: "Medium", baseEnergy: 115 },
+  "fermented carrots": { tier: "Medium", baseEnergy: 65 },
+  "fermented carrot": { tier: "Medium", baseEnergy: 65 },
+  "blueberry jam": { tier: "Medium", baseEnergy: 95 },
+  "sauerkraut": { tier: "Medium", baseEnergy: 95 },
+  "fancy fries": { tier: "Medium", baseEnergy: 130 },
+  "orange juice": { tier: "Medium", baseEnergy: 80 },
+  "apple juice": { tier: "Medium", baseEnergy: 95 },
+  "power smoothie": { tier: "Medium", baseEnergy: 115 },
+  "bumpkin detox": { tier: "Medium", baseEnergy: 130 },
+  "sour shake": { tier: "Medium", baseEnergy: 130 },
 
-  // Hard Requests (Base: 300 Energy)
-  "kale omelette": { tier: "Hard", baseEnergy: 300 },
-  "rice bun": { tier: "Hard", baseEnergy: 300 },
-  "antipasto": { tier: "Hard", baseEnergy: 300 },
-  "pizza margherita": { tier: "Hard", baseEnergy: 300 },
-  "bumpkin roast": { tier: "Hard", baseEnergy: 300 },
-  "goblin brunch": { tier: "Hard", baseEnergy: 300 },
-  "steamed red rice": { tier: "Hard", baseEnergy: 300 },
-  "caprese salad": { tier: "Hard", baseEnergy: 300 },
-  "spaghetti al limone": { tier: "Hard", baseEnergy: 300 },
-  "cabbage cake": { tier: "Hard", baseEnergy: 300 },
-  "wheat cake": { tier: "Hard", baseEnergy: 300 },
-  "cauliflower cake": { tier: "Hard", baseEnergy: 300 },
-  "radish cake": { tier: "Hard", baseEnergy: 300 },
-  "beetroot cake": { tier: "Hard", baseEnergy: 300 },
-  "parsnip cake": { tier: "Hard", baseEnergy: 300 },
-  "eggplant cake": { tier: "Hard", baseEnergy: 300 },
-  "honey cake": { tier: "Hard", baseEnergy: 300 },
-  "lemon cheesecake": { tier: "Hard", baseEnergy: 300 },
-  "blue cheese": { tier: "Hard", baseEnergy: 300 },
-  "honey cheddar": { tier: "Hard", baseEnergy: 300 },
-  "banana blast": { tier: "Hard", baseEnergy: 300 },
-  "grape juice": { tier: "Hard", baseEnergy: 300 },
-  "slow juice": { tier: "Hard", baseEnergy: 300 },
-  "the lot": { tier: "Hard", baseEnergy: 300 }
+  // Hard Requests (27 foods, Range: 150-515, Avg: 300)
+  "kale omelette": { tier: "Hard", baseEnergy: 175 },
+  "rice bun": { tier: "Hard", baseEnergy: 255 },
+  "antipasto": { tier: "Hard", baseEnergy: 275 },
+  "pizza margherita": { tier: "Hard", baseEnergy: 515 },
+  "bumpkin roast": { tier: "Hard", baseEnergy: 250 },
+  "goblin brunch": { tier: "Hard", baseEnergy: 250 },
+  "steamed red rice": { tier: "Hard", baseEnergy: 275 },
+  "caprese salad": { tier: "Hard", baseEnergy: 385 },
+  "spaghetti al limone": { tier: "Hard", baseEnergy: 515 },
+  "cabbage cake": { tier: "Hard", baseEnergy: 150 },
+  "wheat cake": { tier: "Hard", baseEnergy: 165 },
+  "cauliflower cake": { tier: "Hard", baseEnergy: 170 },
+  "radish cake": { tier: "Hard", baseEnergy: 175 },
+  "beetroot cake": { tier: "Hard", baseEnergy: 175 },
+  "parsnip cake": { tier: "Hard", baseEnergy: 180 },
+  "eggplant cake": { tier: "Hard", baseEnergy: 185 },
+  "honey cake": { tier: "Hard", baseEnergy: 315 },
+  "lemon cheesecake": { tier: "Hard", baseEnergy: 515 },
+  "blue cheese": { tier: "Hard", baseEnergy: 385 },
+  "honey cheddar": { tier: "Hard", baseEnergy: 515 },
+  "banana blast": { tier: "Hard", baseEnergy: 175 },
+  "grape juice": { tier: "Hard", baseEnergy: 285 },
+  "slow juice": { tier: "Hard", baseEnergy: 430 },
+  "the lot": { tier: "Hard", baseEnergy: 195 },
+  "ember-roasted truffle potatoes": { tier: "Hard", baseEnergy: 160 },
+  "truffle cake": { tier: "Hard", baseEnergy: 515 },
+  "creamy truffle risotto": { tier: "Hard", baseEnergy: 515 }
 };
 

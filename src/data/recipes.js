@@ -616,6 +616,30 @@ export const COOKING_RECIPES = {
       "Fancy Fries": 1,
       "Halibut": 1
     }
+  },
+  "Ember-Roasted Truffle Potatoes": {
+    "name": "Ember-Roasted Truffle Potatoes",
+    "ingredients": {
+      "Truffle": 1,
+      "Potato": 30
+    }
+  },
+  "Truffle Cake": {
+    "name": "Truffle Cake",
+    "ingredients": {
+      "Truffle": 15,
+      "Wheat": 30,
+      "Egg": 30,
+      "Honey": 5
+    }
+  },
+  "Creamy Truffle Risotto": {
+    "name": "Creamy Truffle Risotto",
+    "ingredients": {
+      "Truffle": 8,
+      "Rice": 3,
+      "Wild Mushroom": 5
+    }
   }
 };
 
