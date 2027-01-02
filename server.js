@@ -751,16 +751,88 @@ function isAnySyncRunning() {
   return isSnapshotRunning || isYieldRunning || isTradesSyncRunning || isBackfillRunning;
 }
 
+const syncQueue = [];
+let activeSyncJob = null;
+
+function setJobRunningFlag(job, running) {
+  if (job === 'snapshot') isSnapshotRunning = running;
+  else if (job === 'yield') isYieldRunning = running;
+  else if (job === 'trades') isTradesSyncRunning = running;
+  else if (job === 'backfill') isBackfillRunning = running;
+}
+
+function drainSyncQueue() {
+  if (activeSyncJob || isAnySyncRunning() || syncQueue.length === 0) return;
+  const entry = syncQueue.shift();
+  activeSyncJob = entry.job;
+  setJobRunningFlag(entry.job, true);
+  console.log(`▶️ [Queue] Starting '${entry.job}' (${syncQueue.length} remaining in queue).`);
+
+  Promise.resolve()
+    .then(() => entry.fn())
+    .then((result) => {
+      recordCronRun(entry.job, 'ok');
+      entry.resolve(result);
+    })
+    .catch((err) => {
+      recordCronRun(entry.job, 'error', err);
+      console.error(`❌ [Queue] Job '${entry.job}' failed:`, err.message);
+      entry.reject(err);
+    })
+    .finally(() => {
+      setJobRunningFlag(entry.job, false);
+      activeSyncJob = null;
+      drainSyncQueue();
+    });
+}
+
+function enqueueSyncJob(job, fn) {
+  if (activeSyncJob === job) {
+    return { status: 'already_running', position: 0, activeJob: activeSyncJob, promise: null };
+  }
+  const existingIdx = syncQueue.findIndex(item => item.job === job);
+  if (existingIdx !== -1) {
+    return { status: 'already_queued', position: existingIdx + 1, activeJob: activeSyncJob, promise: syncQueue[existingIdx].promise };
+  }
+
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  // Avoid unhandled rejections for fire-and-forget queued jobs
+  promise.catch(() => {});
+
+  const wasBusy = Boolean(activeSyncJob || isAnySyncRunning());
+  syncQueue.push({ job, fn, queuedAt: new Date().toISOString(), resolve, reject, promise });
+  const position = syncQueue.length;
+
+  if (wasBusy) {
+    console.log(`📥 [Queue] Queued '${job}' at position ${position} (active: '${activeSyncJob || 'other'}').`);
+  }
+  drainSyncQueue();
+
+  return {
+    status: wasBusy ? 'queued' : 'started',
+    position: wasBusy ? position : 0,
+    activeJob: activeSyncJob,
+    promise
+  };
+}
+
 app.get('/api/cron/status', (_req, res) => {
   res.status(200).json({
     ok: true,
     uptimeSec: Math.floor(process.uptime()),
+    activeJob: activeSyncJob,
     running: {
       snapshot: isSnapshotRunning,
       yield: isYieldRunning,
       trades: isTradesSyncRunning,
       backfill: isBackfillRunning
     },
+    queue: syncQueue.map(j => ({ job: j.job, queuedAt: j.queuedAt })),
     lastRuns: lastCronRuns,
     strictCronAuth: process.env.STRICT_CRON_AUTH === 'true',
     serverTimeUtc: new Date().toISOString()
@@ -847,100 +919,76 @@ app.get('/api/trigger-daily-baseline', async (req, res) => {
 app.get('/api/cron/snapshot', async (req, res) => {
   if (!verifyCronAuth(req)) return res.status(401).json({ error: 'Unauthorized' });
 
-  if (isAnySyncRunning()) {
-    return res.status(200).json({ success: true, status: 'already_running', message: 'A sync task is already in progress. Syncs run 1-by-1 sequentially.' });
-  }
-
-  if (req.query.sync === 'true') {
+  const queued = enqueueSyncJob('snapshot', () => processBaselineSnapshot(supabase));
+  if (req.query.sync === 'true' && queued.promise) {
     try {
-      isSnapshotRunning = true;
-      const result = await processBaselineSnapshot(supabase);
-      recordCronRun('snapshot', 'ok');
+      const result = await queued.promise;
       return res.status(200).json({ success: true, message: 'Baseline snapshot completed.', result });
     } catch (err) {
-      recordCronRun('snapshot', 'error', err);
-      console.error('Snapshot Error:', err.message);
       return res.status(500).json({ success: false, error: err.message });
-    } finally {
-      isSnapshotRunning = false;
     }
   }
-
-  isSnapshotRunning = true;
-  res.status(200).json({ success: true, status: 'started', message: 'Baseline snapshot started in background.' });
-  processBaselineSnapshot(supabase)
-    .then(() => recordCronRun('snapshot', 'ok'))
-    .catch(err => {
-      recordCronRun('snapshot', 'error', err);
-      console.error('Snapshot Error:', err.message);
-    })
-    .finally(() => { isSnapshotRunning = false; });
+  return res.status(200).json({
+    success: true,
+    status: queued.status,
+    position: queued.position,
+    activeJob: queued.activeJob,
+    message: queued.status === 'queued'
+      ? `Baseline snapshot queued (#${queued.position}) behind '${queued.activeJob}'.`
+      : queued.status === 'started'
+        ? 'Baseline snapshot started in background.'
+        : `Baseline snapshot is ${queued.status.replace('_', ' ')}.`
+  });
 });
 
 app.get(['/api/cron/2230utc-yield', '/api/cron/22utc-yield', '/api/cron/yield'], async (req, res) => {
   if (!verifyCronAuth(req)) return res.status(401).json({ error: 'Unauthorized' });
 
-  if (isAnySyncRunning()) {
-    return res.status(200).json({ success: true, status: 'already_running', message: 'A sync task is already in progress. Syncs run 1-by-1 sequentially.' });
-  }
-
-  if (req.query.sync === 'true') {
+  const queued = enqueueSyncJob('yield', () => processYieldCalculation(supabase));
+  if (req.query.sync === 'true' && queued.promise) {
     try {
-      isYieldRunning = true;
-      const result = await processYieldCalculation(supabase);
-      recordCronRun('yield', 'ok');
+      const result = await queued.promise;
       return res.status(200).json({ success: true, message: 'Yield calculation completed.', result });
     } catch (err) {
-      recordCronRun('yield', 'error', err);
-      console.error('Yield Error:', err.message);
       return res.status(500).json({ success: false, error: err.message });
-    } finally {
-      isYieldRunning = false;
     }
   }
-
-  isYieldRunning = true;
-  res.status(200).json({ success: true, status: 'started', message: 'Yield calculation started in background.' });
-  processYieldCalculation(supabase)
-    .then(() => recordCronRun('yield', 'ok'))
-    .catch(err => {
-      recordCronRun('yield', 'error', err);
-      console.error('Yield Error:', err.message);
-    })
-    .finally(() => { isYieldRunning = false; });
+  return res.status(200).json({
+    success: true,
+    status: queued.status,
+    position: queued.position,
+    activeJob: queued.activeJob,
+    message: queued.status === 'queued'
+      ? `Yield calculation queued (#${queued.position}) behind '${queued.activeJob}'.`
+      : queued.status === 'started'
+        ? 'Yield calculation started in background.'
+        : `Yield calculation is ${queued.status.replace('_', ' ')}.`
+  });
 });
 
 app.get('/api/cron/sync-trades', async (req, res) => {
   if (!verifyCronAuth(req)) return res.status(401).json({ error: 'Unauthorized' });
 
-  if (isAnySyncRunning()) {
-    return res.status(200).json({ success: true, status: 'already_running', message: 'A sync task is already in progress. Syncs run 1-by-1 sequentially.' });
-  }
-
-  if (req.query.sync === 'true') {
+  const queued = enqueueSyncJob('trades', () => processAutoSyncTrades(supabase));
+  if (req.query.sync === 'true' && queued.promise) {
     try {
-      isTradesSyncRunning = true;
-      const result = await processAutoSyncTrades(supabase);
-      recordCronRun('trades', 'ok');
+      const result = await queued.promise;
       return res.status(200).json({ success: true, message: 'Marketplace trades auto-sync completed.', result });
     } catch (err) {
-      recordCronRun('trades', 'error', err);
-      console.error('Auto-sync trades Error:', err.message);
       return res.status(500).json({ success: false, error: err.message });
-    } finally {
-      isTradesSyncRunning = false;
     }
   }
-
-  isTradesSyncRunning = true;
-  res.status(200).json({ success: true, status: 'started', message: 'Marketplace trades auto-sync started in background.' });
-  processAutoSyncTrades(supabase)
-    .then(() => recordCronRun('trades', 'ok'))
-    .catch(err => {
-      recordCronRun('trades', 'error', err);
-      console.error('Auto-sync trades Error:', err.message);
-    })
-    .finally(() => { isTradesSyncRunning = false; });
+  return res.status(200).json({
+    success: true,
+    status: queued.status,
+    position: queued.position,
+    activeJob: queued.activeJob,
+    message: queued.status === 'queued'
+      ? `Marketplace trades auto-sync queued (#${queued.position}) behind '${queued.activeJob}'.`
+      : queued.status === 'started'
+        ? 'Marketplace trades auto-sync started in background.'
+        : `Marketplace trades auto-sync is ${queued.status.replace('_', ' ')}.`
+  });
 });
 
 app.get('/api/cron/backfill-yields', async (req, res) => {
@@ -1314,53 +1362,20 @@ app.get('*', (_req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 // ── Internal cron schedule (UTC timezone) ──────────────────────────────────
 // 1. Daily snapshot at 00:01 UTC (start of day post-midnight SFL reset)
 cron.schedule('1 0 * * *', () => {
-  if (isAnySyncRunning()) {
-    console.warn('⚠️ [Cron] 00:01 UTC Baseline Snapshot skipped: another sync is already running.');
-    return;
-  }
-  isSnapshotRunning = true;
   console.log('⏰ [Cron] 00:01 UTC — Baseline Snapshot...');
-  processBaselineSnapshot(supabase)
-    .then(() => recordCronRun('snapshot', 'ok'))
-    .catch(err => {
-      recordCronRun('snapshot', 'error', err);
-      console.error('Snapshot error:', err.message);
-    })
-    .finally(() => { isSnapshotRunning = false; });
+  enqueueSyncJob('snapshot', () => processBaselineSnapshot(supabase));
 }, { scheduled: true, timezone: "UTC" });
 
 // 2. Daily yield calculation at 22:30 UTC (tallies day harvests against 00:01 baseline)
 cron.schedule('30 22 * * *', () => {
-  if (isAnySyncRunning()) {
-    console.warn('⚠️ [Cron] 22:30 UTC Daily yield calculation skipped: another sync is already running.');
-    return;
-  }
-  isYieldRunning = true;
   console.log('⏰ [Cron] 22:30 UTC — Daily yield calculation...');
-  processYieldCalculation(supabase)
-    .then(() => recordCronRun('yield', 'ok'))
-    .catch(err => {
-      recordCronRun('yield', 'error', err);
-      console.error('Yield error:', err.message);
-    })
-    .finally(() => { isYieldRunning = false; });
+  enqueueSyncJob('yield', () => processYieldCalculation(supabase));
 }, { scheduled: true, timezone: "UTC" });
 
 // 3. Marketplace trades auto-sync 5x daily (02:00, 06:00, 10:00, 14:00, 20:00 UTC)
 cron.schedule('0 2,6,10,14,20 * * *', () => {
-  if (isAnySyncRunning()) {
-    console.warn('⚠️ [Cron] Trade auto-sync skipped: another sync is already running.');
-    return;
-  }
-  isTradesSyncRunning = true;
   console.log('⏰ [Cron] Trade auto-sync (5x daily)...');
-  processAutoSyncTrades(supabase)
-    .then(() => recordCronRun('trades', 'ok'))
-    .catch(err => {
-      recordCronRun('trades', 'error', err);
-      console.error('Trade sync error:', err.message);
-    })
-    .finally(() => { isTradesSyncRunning = false; });
+  enqueueSyncJob('trades', () => processAutoSyncTrades(supabase));
 }, { scheduled: true, timezone: "UTC" });
 
 app.listen(PORT, '0.0.0.0', () => {
