@@ -421,7 +421,6 @@ export async function loadCloudYieldHistory(force = false) {
         let query = client
           .from('daily_yields')
           .select('*')
-          .gt('total_count', 0)
           .order('yield_date', { ascending: false });
 
         if (farmId && targetUserIds.length > 0) {

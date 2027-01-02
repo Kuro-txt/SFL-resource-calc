@@ -100,14 +100,21 @@ function verifyCronAuth(req) {
     return true;
   }
   // When STRICT_CRON_AUTH=true is explicitly configured, enforce matching CRON_SECRET_KEY
-  if (!CRON_SECRET_KEY) return false;
+  if (!CRON_SECRET_KEY) {
+    console.warn(`⚠️ [Cron Auth] Rejected ${req.path}: STRICT_CRON_AUTH=true but CRON_SECRET_KEY is unset.`);
+    return false;
+  }
   const key = req.query.key || 
               req.query.secret || 
               req.query.token || 
               req.query.apiKey || 
               req.headers['x-cron-key'] || 
               (req.headers.authorization ? req.headers.authorization.replace(/^Bearer\s+/i, '') : '');
-  return Boolean(key) && key === CRON_SECRET_KEY;
+  const ok = Boolean(key) && key === CRON_SECRET_KEY;
+  if (!ok) {
+    console.warn(`⚠️ [Cron Auth] Rejected ${req.path}: missing or invalid cron key.`);
+  }
+  return ok;
 }
 
 // ── Server In-Memory Cache with TTL & Deduplication ────────────────────────
@@ -726,9 +733,39 @@ let isYieldRunning = false;
 let isTradesSyncRunning = false;
 let isBackfillRunning = false;
 
+const lastCronRuns = {
+  snapshot: null,
+  yield: null,
+  trades: null
+};
+
+function recordCronRun(job, status, error = null) {
+  lastCronRuns[job] = {
+    status,
+    finishedAt: new Date().toISOString(),
+    ...(error ? { error: String(error.message || error) } : {})
+  };
+}
+
 function isAnySyncRunning() {
   return isSnapshotRunning || isYieldRunning || isTradesSyncRunning || isBackfillRunning;
 }
+
+app.get('/api/cron/status', (_req, res) => {
+  res.status(200).json({
+    ok: true,
+    uptimeSec: Math.floor(process.uptime()),
+    running: {
+      snapshot: isSnapshotRunning,
+      yield: isYieldRunning,
+      trades: isTradesSyncRunning,
+      backfill: isBackfillRunning
+    },
+    lastRuns: lastCronRuns,
+    strictCronAuth: process.env.STRICT_CRON_AUTH === 'true',
+    serverTimeUtc: new Date().toISOString()
+  });
+});
 
 // ── Cron trigger routes ────────────────────────────────────────────────────
 app.get('/api/trigger-daily-baseline', async (req, res) => {
@@ -818,8 +855,10 @@ app.get('/api/cron/snapshot', async (req, res) => {
     try {
       isSnapshotRunning = true;
       const result = await processBaselineSnapshot(supabase);
+      recordCronRun('snapshot', 'ok');
       return res.status(200).json({ success: true, message: 'Baseline snapshot completed.', result });
     } catch (err) {
+      recordCronRun('snapshot', 'error', err);
       console.error('Snapshot Error:', err.message);
       return res.status(500).json({ success: false, error: err.message });
     } finally {
@@ -830,7 +869,11 @@ app.get('/api/cron/snapshot', async (req, res) => {
   isSnapshotRunning = true;
   res.status(200).json({ success: true, status: 'started', message: 'Baseline snapshot started in background.' });
   processBaselineSnapshot(supabase)
-    .catch(err => console.error('Snapshot Error:', err.message))
+    .then(() => recordCronRun('snapshot', 'ok'))
+    .catch(err => {
+      recordCronRun('snapshot', 'error', err);
+      console.error('Snapshot Error:', err.message);
+    })
     .finally(() => { isSnapshotRunning = false; });
 });
 
@@ -845,8 +888,10 @@ app.get(['/api/cron/2230utc-yield', '/api/cron/22utc-yield', '/api/cron/yield'],
     try {
       isYieldRunning = true;
       const result = await processYieldCalculation(supabase);
+      recordCronRun('yield', 'ok');
       return res.status(200).json({ success: true, message: 'Yield calculation completed.', result });
     } catch (err) {
+      recordCronRun('yield', 'error', err);
       console.error('Yield Error:', err.message);
       return res.status(500).json({ success: false, error: err.message });
     } finally {
@@ -857,7 +902,11 @@ app.get(['/api/cron/2230utc-yield', '/api/cron/22utc-yield', '/api/cron/yield'],
   isYieldRunning = true;
   res.status(200).json({ success: true, status: 'started', message: 'Yield calculation started in background.' });
   processYieldCalculation(supabase)
-    .catch(err => console.error('Yield Error:', err.message))
+    .then(() => recordCronRun('yield', 'ok'))
+    .catch(err => {
+      recordCronRun('yield', 'error', err);
+      console.error('Yield Error:', err.message);
+    })
     .finally(() => { isYieldRunning = false; });
 });
 
@@ -872,8 +921,10 @@ app.get('/api/cron/sync-trades', async (req, res) => {
     try {
       isTradesSyncRunning = true;
       const result = await processAutoSyncTrades(supabase);
+      recordCronRun('trades', 'ok');
       return res.status(200).json({ success: true, message: 'Marketplace trades auto-sync completed.', result });
     } catch (err) {
+      recordCronRun('trades', 'error', err);
       console.error('Auto-sync trades Error:', err.message);
       return res.status(500).json({ success: false, error: err.message });
     } finally {
@@ -884,7 +935,11 @@ app.get('/api/cron/sync-trades', async (req, res) => {
   isTradesSyncRunning = true;
   res.status(200).json({ success: true, status: 'started', message: 'Marketplace trades auto-sync started in background.' });
   processAutoSyncTrades(supabase)
-    .catch(err => console.error('Auto-sync trades Error:', err.message))
+    .then(() => recordCronRun('trades', 'ok'))
+    .catch(err => {
+      recordCronRun('trades', 'error', err);
+      console.error('Auto-sync trades Error:', err.message);
+    })
     .finally(() => { isTradesSyncRunning = false; });
 });
 
@@ -1266,7 +1321,11 @@ cron.schedule('1 0 * * *', () => {
   isSnapshotRunning = true;
   console.log('⏰ [Cron] 00:01 UTC — Baseline Snapshot...');
   processBaselineSnapshot(supabase)
-    .catch(err => console.error('Snapshot error:', err.message))
+    .then(() => recordCronRun('snapshot', 'ok'))
+    .catch(err => {
+      recordCronRun('snapshot', 'error', err);
+      console.error('Snapshot error:', err.message);
+    })
     .finally(() => { isSnapshotRunning = false; });
 }, { scheduled: true, timezone: "UTC" });
 
@@ -1279,7 +1338,11 @@ cron.schedule('30 22 * * *', () => {
   isYieldRunning = true;
   console.log('⏰ [Cron] 22:30 UTC — Daily yield calculation...');
   processYieldCalculation(supabase)
-    .catch(err => console.error('Yield error:', err.message))
+    .then(() => recordCronRun('yield', 'ok'))
+    .catch(err => {
+      recordCronRun('yield', 'error', err);
+      console.error('Yield error:', err.message);
+    })
     .finally(() => { isYieldRunning = false; });
 }, { scheduled: true, timezone: "UTC" });
 
@@ -1292,7 +1355,11 @@ cron.schedule('0 2,6,10,14,20 * * *', () => {
   isTradesSyncRunning = true;
   console.log('⏰ [Cron] Trade auto-sync (5x daily)...');
   processAutoSyncTrades(supabase)
-    .catch(err => console.error('Trade sync error:', err.message))
+    .then(() => recordCronRun('trades', 'ok'))
+    .catch(err => {
+      recordCronRun('trades', 'error', err);
+      console.error('Trade sync error:', err.message);
+    })
     .finally(() => { isTradesSyncRunning = false; });
 }, { scheduled: true, timezone: "UTC" });
 

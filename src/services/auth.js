@@ -250,14 +250,22 @@ export async function loadCloudUserData() {
       const existing = mergedMap.get(d) || {};
       const cloudCrops = Array.isArray(y.crops) && y.crops.length > 0 ? y.crops : [];
       const cloudActs = Array.isArray(y.crop_activity_yields) ? y.crop_activity_yields : (y.cropActivityYields || []);
+      const spentAct = cloudActs.find(a => a && a.type === 'spent');
+      const spentItems = (spentAct && Array.isArray(spentAct.items)) ? spentAct.items : (existing.spent || []);
+      const totalSpentCount = spentAct ? parseFloat(spentAct.totalSpentCount || 0) : parseFloat(existing.totalSpentCount || 0);
+      const totalSpentFlowers = spentAct ? parseFloat(spentAct.totalSpentFlowers || 0) : parseFloat(existing.totalSpentFlowers || 0);
+      const gemsAct = cloudActs.find(a => a && a.type === 'gems');
+      const deliveryAct = cloudActs.find(a => a && (a.type === 'delivery_flowers' || a.type === 'deliveries'));
 
       let effectiveCrops = cloudCrops;
       if (effectiveCrops.length === 0 && cloudActs.length > 0) {
-        effectiveCrops = cloudActs.map(c => ({
-          name: c.crop || c.name || 'Crop',
-          qty: parseFloat(c.totalProduced || c.qty || c.harvestCount || 0),
-          flowers: parseFloat(c.netFlowers || c.flowers || 0)
-        }));
+        effectiveCrops = cloudActs
+          .filter(c => c && c.type !== 'spent' && c.type !== 'coins' && c.type !== 'gems' && c.type !== 'delivery_flowers')
+          .map(c => ({
+            name: c.crop || c.name || 'Crop',
+            qty: parseFloat(c.totalProduced || c.qty || c.harvestCount || 0),
+            flowers: parseFloat(c.netFlowers || c.flowers || 0)
+          }));
       }
 
       if (effectiveCrops.length === 0 && Array.isArray(existing.crops) && existing.crops.length > 0) {
@@ -265,12 +273,17 @@ export async function loadCloudUserData() {
       }
 
       const totalCount = parseFloat(y.total_count || y.totalCount || existing.totalCount || 0);
-      if (totalCount <= 0 && effectiveCrops.length === 0) return;
+      if (totalCount <= 0 && effectiveCrops.length === 0 && spentItems.length === 0 && !gemsAct && !deliveryAct) return;
 
       mergedMap.set(d, {
         date: d,
         totalCount: totalCount,
         crops: effectiveCrops,
+        spent: spentItems,
+        gems: gemsAct || existing.gems || null,
+        deliveries: deliveryAct || existing.deliveries || null,
+        totalSpentCount: totalSpentCount,
+        totalSpentFlowers: totalSpentFlowers,
         cropActivityYields: cloudActs.length > 0 ? cloudActs : (existing.cropActivityYields || []),
         netFlowers: parseFloat(y.net_flowers || y.netFlowers || existing.netFlowers || 0).toFixed(3)
       });
