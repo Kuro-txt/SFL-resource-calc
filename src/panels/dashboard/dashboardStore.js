@@ -136,14 +136,14 @@ export function loadLocalSnapshotsIntoStore(force = false) {
   for (let i = 0; i < parsed.length; i++) {
     const row = parsed[i];
     if (!row || typeof row !== 'object') continue;
-    const d = row.date || row.yield_date || '';
+    const d = String(row.date || row.yield_date || '').slice(0, 10);
     if (!d) continue;
     byDate.set(d, row);
   }
 
   const sorted = Array.from(byDate.values()).sort((a, b) => {
-    const da = a.date || a.yield_date || '';
-    const db = b.date || b.yield_date || '';
+    const da = String(a.date || a.yield_date || '').slice(0, 10);
+    const db = String(b.date || b.yield_date || '').slice(0, 10);
     return db.localeCompare(da);
   });
 
@@ -161,7 +161,7 @@ export function getDaysInRange(minDateStr, maxDateStr) {
   const list = state.daysList;
   for (let i = 0; i < list.length; i++) {
     const row = list[i];
-    const d = row.date || row.yield_date || '';
+    const d = String(row.date || row.yield_date || '').slice(0, 10);
     if (d < minDateStr) break; // daysList is descending by date
     if (d <= maxDateStr) out.push(row);
   }
@@ -539,8 +539,11 @@ export async function hydrateDashboardStore({ force = false } = {}) {
 
   state.ownerKey = ownerKey;
   const runPromise = (async () => {
-    // Ensure daily snapshots exist on first cold load if empty
-    if (state.daysList.length === 0 && typeof window !== 'undefined' && typeof window.loadCloudYieldHistory === 'function') {
+    // Refresh daily snapshots on force refresh, cold cache, or when yesterday's UTC row is missing
+    const now = new Date();
+    const yesterdayUtcStr = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1)).toISOString().split('T')[0];
+    const needsDailyRefresh = force || state.daysList.length === 0 || !state.daysByDate.has(yesterdayUtcStr);
+    if (needsDailyRefresh && typeof window !== 'undefined' && typeof window.loadCloudYieldHistory === 'function') {
       try {
         await window.loadCloudYieldHistory(force);
         loadLocalSnapshotsIntoStore(true);

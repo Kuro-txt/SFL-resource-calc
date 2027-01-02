@@ -278,6 +278,9 @@ export async function loadCloudUserData() {
 
     const finalHistory = Array.from(mergedMap.values()).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     localStorage.setItem('sfl_daily_snapshots', JSON.stringify(finalHistory));
+    if (typeof window.refreshDashboardView === 'function') {
+      window.refreshDashboardView();
+    }
   }
 
   if (typeof window.renderSnapshotHistory === 'function') window.renderSnapshotHistory();
